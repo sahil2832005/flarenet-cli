@@ -6,6 +6,7 @@ import type { Issue } from '../types.js';
 interface CheckResult { issues: Issue[]; passed: string[]; }
 
 // --- Known format patterns (high confidence, specific formats) ---
+// Keep in sync with backend validator (validators.go secretPatterns)
 const KNOWN_SECRET_PATTERNS: Array<{ name: string; re: RegExp }> = [
   { name: 'AWS access key',     re: /\bAKIA[0-9A-Z]{16}\b/ },
   { name: 'GitHub token',       re: /\bgh[pousr]_[a-zA-Z0-9]{36,}\b/ },
@@ -15,6 +16,8 @@ const KNOWN_SECRET_PATTERNS: Array<{ name: string; re: RegExp }> = [
   { name: 'OpenAI API key',     re: /\bsk-[a-zA-Z0-9]{32,}\b/ },
   { name: 'Private key header', re: /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/ },
   { name: 'Bearer token',       re: /\bBearer\s+[a-zA-Z0-9\-._~+/]{32,}\b/ },
+  // Backend also checks for hardcoded JWTs (eyJ... format)
+  { name: 'Hardcoded JWT',      re: /eyJ[a-zA-Z0-9_-]{10,}\.[a-zA-Z0-9_-]{10,}/ },
 ];
 
 // --- Generic variable name patterns (catches anything named like a secret) ---
