@@ -1,46 +1,59 @@
 {
-  "name": "flarenet-cli",
-  "version": "0.1.0",
-  "description": "FlarNet CLI — normalize, inspect, and manage your FlarNet deployments",
-  "keywords": ["flarenet", "cli", "normalize", "deployment", "devops"],
-  "homepage": "https://github.com/sahil2832005/flarenet-cli",
-  "repository": {
-    "type": "git",
-    "url": "https://github.com/sahil2832005/flarenet-cli.git"
-  },
-  "license": "MIT",
-  "engines": {
-    "node": ">=18.0.0"
-  },
-  "bin": {
-    "flarenet": "./dist/bin/index.mjs"
-  },
-  "main": "./dist/index.mjs",
-  "files": [
-    "dist"
-  ],
-  "scripts": {
-    "build": "tsup",
-    "dev": "tsup --watch",
-    "lint": "tsc --noEmit",
-    "prepublishOnly": "npm run build"
-  },
-  "dependencies": {
-    "@anthropic-ai/sdk": "^0.39.0",
-    "@clack/prompts": "^0.9.0",
-    "@google/genai": "^1.0.0",
-    "commander": "^12.1.0",
-    "execa": "^9.4.0",
-    "fs-extra": "^11.2.0",
-    "glob": "^11.0.0",
-    "openai": "^4.90.0",
-    "ora": "^8.1.0",
-    "picocolors": "^1.1.0"
-  },
-  "devDependencies": {
-    "@types/fs-extra": "^11.0.4",
-    "@types/node": "^20.0.0",
-    "tsup": "^8.3.0",
-    "typescript": "^5.6.0"
-  }
+    "name": "flarenet-cli",
+    "version": "0.1.0",
+    "description": "Prepares a Node.js backend for FlareNet",
+    "keywords": [
+        "flarenet",
+        "cli",
+        "normalize",
+        "deployment",
+        "devops"
+    ],
+    "homepage": "https://github.com/sahil2832005/flarenet-cli",
+    "repository": {
+        "type": "git",
+        "url": "https://github.com/sahil2832005/flarenet-cli.git"
+    },
+    "license": "MIT",
+    "engines": {
+        "node": ">=20.0.0"
+    },
+    "bin": {
+        "flarenet": "./dist/bin/index.mjs"
+    },
+    "main": "./dist/index.mjs",
+    "files": [
+        "dist"
+    ],
+    "scripts": {
+        "build": "tsup",
+        "dev": "tsup --watch",
+        "typecheck": "tsc",
+        "lint": "eslint . --max-warnings 0 && prettier --check .",
+        "lint:fix": "eslint . --fix && prettier --write .",
+        "test": "vitest run",
+        "prepublishOnly": "npm run build"
+    },
+    "dependencies": {
+        "@anthropic-ai/sdk": "^0.39.0",
+        "@clack/prompts": "^0.9.0",
+        "@google/genai": "^1.0.0",
+        "commander": "^12.1.0",
+        "execa": "^9.4.0",
+        "fs-extra": "^11.2.0",
+        "glob": "^11.0.0",
+        "openai": "^4.90.0",
+        "picocolors": "^1.1.0"
+    },
+    "devDependencies": {
+        "@eslint/js": "^10.0.1",
+        "@types/fs-extra": "^11.0.4",
+        "@types/node": "^20.0.0",
+        "eslint": "^10.17.0",
+        "prettier": "^3.10.3",
+        "tsup": "^8.3.0",
+        "typescript": "^5.6.0",
+        "typescript-eslint": "^8.76.0",
+        "vitest": "^4.1.12"
+    }
 }

@@ -1,73 +1,64 @@
 import path from 'node:path';
 import fs from 'fs-extra';
-import type { AnalyzerResult, Issue } from '../types.js';
-import { checkStartScript } from './start-script.js';
-import { checkPort } from './port.js';
-import { checkLockfile } from './lockfile.js';
-import { checkSecrets } from './secrets.js';
-import { checkHealth } from './health.js';
-import { checkNodeVersion } from './node-version.js';
-import { checkEntryPoint } from './entry-point.js';
-import { checkPackageName } from './package-name.js';
-import { checkDotenv } from './dotenv.js';
-import { checkMalware } from './malware.js';
-import { checkAstDanger } from './ast-danger.js';
-import { checkNodeJSOnly } from './nodejs-only.js';
+import type { Analyzer, AnalyzerResult, PackageJson } from '../types/fn-type-analyzer.js';
+import { checkAstDanger } from './fn-analyzer-ast-danger.js';
+import { checkDotenv } from './fn-analyzer-dotenv.js';
+import { checkEntryPoint } from './fn-analyzer-entry-point.js';
+import { checkHealth } from './fn-analyzer-health.js';
+import { checkLockfile } from './fn-analyzer-lockfile.js';
+import { checkMalware } from './fn-analyzer-malware.js';
+import { checkNodeVersion } from './fn-analyzer-node-version.js';
+import { checkNodeJSOnly } from './fn-analyzer-nodejs-only.js';
+import { checkPackageName } from './fn-analyzer-package-name.js';
+import { checkPort } from './fn-analyzer-port.js';
+import { checkSecrets } from './fn-analyzer-secrets.js';
+import { checkStartScript } from './fn-analyzer-start-script.js';
 
+// Results are shown in this order.
+const ANALYZERS: Analyzer[] = [
+    checkPackageName,
+    checkEntryPoint,
+    checkStartScript,
+    checkPort,
+    checkLockfile,
+    checkSecrets,
+    checkDotenv,
+    checkHealth,
+    checkNodeVersion,
+    checkMalware,
+    checkAstDanger,
+    checkNodeJSOnly,
+];
+
+const FRAMEWORKS: Array<[dependency: string, name: string]> = [
+    ['next', 'Next.js'],
+    ['express', 'Express'],
+    ['fastify', 'Fastify'],
+    ['hono', 'Hono'],
+    ['koa', 'Koa'],
+];
+
+/** Runs every check on a project and collects the results. */
 export async function runAnalyzers(projectPath: string): Promise<AnalyzerResult> {
-  const pkgPath = path.join(projectPath, 'package.json');
+    const pkgPath = path.join(projectPath, 'package.json');
+    if (!(await fs.pathExists(pkgPath))) {
+        throw new Error('No package.json found. Is this a Node.js project?');
+    }
 
-  if (!await fs.pathExists(pkgPath)) {
-    throw new Error('No package.json found. Is this a Node.js project?');
-  }
+    const pkg: PackageJson = await fs.readJson(pkgPath);
+    const results = await Promise.all(ANALYZERS.map((check) => check(projectPath, pkg)));
 
-  const pkg = await fs.readJson(pkgPath);
-  const projectName = pkg.name ?? path.basename(projectPath);
+    return {
+        issues: results.flatMap((result) => result.issues),
+        passed: results.flatMap((result) => result.passed),
+        projectName: pkg.name ?? path.basename(projectPath),
+        framework: detectFramework(pkg),
+        entryPoint: pkg.main ?? pkg.module ?? 'index.js',
+    };
+}
 
-  // Detect framework
-  const deps = { ...pkg.dependencies, ...pkg.devDependencies };
-  const framework = deps['next'] ? 'Next.js'
-    : deps['express'] ? 'Express'
-    : deps['fastify'] ? 'Fastify'
-    : deps['hono'] ? 'Hono'
-    : deps['koa'] ? 'Koa'
-    : 'Node.js';
-
-  // Detect entry point
-  const entryPoint = pkg.main ?? pkg.module ?? 'index.js';
-
-  // Run all 12 analyzers in parallel.
-  // The first 6 mirror the backend's 6 validators exactly.
-  // The remaining 6 are pre-flight checks that catch issues before upload.
-  const [
-    packageName, entryPointCheck, startScript,
-    port, lockfile, secrets, dotenv,
-    health, nodeVersion,
-    malware, astDanger, nodejsOnly,
-  ] = await Promise.all([
-    checkPackageName(projectPath, pkg),       // mirrors backend: packageJson.name
-    checkEntryPoint(projectPath, pkg),        // mirrors backend: structure (entry file exists)
-    checkStartScript(projectPath, pkg),       // mirrors backend: packageJson.start + blocks dev tools
-    checkPort(projectPath, pkg),              // pre-flight: catches hardcoded ports before backend
-    checkLockfile(projectPath),               // pre-flight: lockfile required for npm install
-    checkSecrets(projectPath),                // mirrors backend: secrets (+ JWT added)
-    checkDotenv(projectPath),                 // mirrors backend: secrets (.env with real values)
-    checkHealth(projectPath),                 // pre-flight: load balancer health check
-    checkNodeVersion(projectPath, pkg),       // pre-flight: engine version
-    checkMalware(projectPath),                // mirrors backend: malware (exact same patterns)
-    checkAstDanger(projectPath),              // mirrors backend: ast (exact same patterns)
-    checkNodeJSOnly(projectPath),             // mirrors backend: nodejsOnly (exact same extensions)
-  ]);
-
-  const allResults = [
-    packageName, entryPointCheck, startScript,
-    port, lockfile, secrets, dotenv,
-    health, nodeVersion,
-    malware, astDanger, nodejsOnly,
-  ];
-
-  const issues: Issue[] = allResults.flatMap(r => r.issues);
-  const passed: string[] = allResults.flatMap(r => r.passed);
-
-  return { issues, passed, projectName, projectPath, framework, entryPoint };
+function detectFramework(pkg: PackageJson): string {
+    const dependencies = { ...pkg.dependencies, ...pkg.devDependencies };
+    const match = FRAMEWORKS.find(([dependency]) => dependencies[dependency]);
+    return match ? match[1] : 'Node.js';
 }

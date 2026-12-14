@@ -1,36 +1,20 @@
-import type { AnalyzerResult } from '../types.js';
-import { buildSystemPrompt } from './system-prompt.js';
-import { TOOL_DEFINITIONS, executeTool } from './tools.js';
-import { createProvider, type ProviderName } from './providers/index.js';
-import { displayStep, displayAgentHeader, displayAgentDone } from '../ui/agent-display.js';
+import type { AnalyzerResult } from '../types/fn-type-analyzer.js';
+import type { ProviderName } from '../types/fn-type-provider.js';
+import { displayAgentHeader, displayStep } from '../ui/fn-ui-agent-display.js';
+import { buildSystemPrompt } from './fn-agent-system-prompt.js';
+import { executeTool, TOOL_DEFINITIONS } from './fn-agent-tools.js';
+import { createProvider } from './providers/index.js';
 
+/** Runs the AI agent on the issues of a project. Returns false if it did not finish. */
 export async function runAgent(
-  projectPath: string,
-  result: AnalyzerResult,
-  providerName: ProviderName
+    projectPath: string,
+    result: AnalyzerResult,
+    providerName: ProviderName,
 ): Promise<boolean> {
-  const provider = await createProvider(providerName);
-  const systemPrompt = buildSystemPrompt(result);
+    const provider = await createProvider(providerName);
+    displayAgentHeader(provider.name, result.issues.length);
 
-  displayAgentHeader(provider.name, result.issues.length);
-
-  const completed = await provider.runLoop(
-    systemPrompt,
-    TOOL_DEFINITIONS,
-    (step) => displayStep(step),
-    (call) => executeTool(call, projectPath)
-  );
-
-  if (completed) {
-    displayAgentDone();
-  } else {
-    console.log('');
-    console.log('  ⚠  Agent hit iteration limit — some issues may remain.');
-    console.log('     Re-run to continue: flarenet normalize --model ' + providerName);
-    console.log('');
-  }
-
-  return completed;
+    return provider.runLoop(buildSystemPrompt(result), TOOL_DEFINITIONS, displayStep, (call) =>
+        executeTool(call, projectPath),
+    );
 }
-
-export { type ProviderName };
