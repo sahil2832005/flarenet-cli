@@ -1,159 +1,169 @@
-# flarenet-cli
+# FlareNet CLI
 
-FlarNet CLI — normalize your Node.js codebase for FlarNet deployment using your own AI model.
-
-```bash
-npx flarenet-cli normalize
-```
-
----
+Prepares a Node.js backend for FlareNet. The CLI finds deployment problems in a project, and an AI agent fixes them with your own API key.
 
 ## How it works
 
-```
-flarenet normalize
-       ↓
-Scans your codebase for deployment issues
-       ↓
-Runs an AI agent loop using your own API key
-(Claude · Gemini · OpenAI)
-       ↓
-Agent reads files, writes fixes, runs npm commands
-— live in your terminal —
-       ↓
-All issues fixed → ready to upload to FlarNet
-```
-
-The CLI owns the context and tools. You bring the model. Zero AI cost for FlarNet.
-
----
-
-## Setup
-
-**1. Install**
-
-```bash
-# Run directly with npx (no install needed)
-npx flarenet-cli normalize
-
-# Or install globally
-npm install -g flarenet-cli
-```
-
-**2. Set your AI provider API key**
-
-Pick one provider and export its key:
-
-```bash
-# Claude (recommended)
-export ANTHROPIC_API_KEY=sk-ant-...
-
-# Gemini
-export GEMINI_API_KEY=AIza...
-
-# OpenAI
-export OPENAI_API_KEY=sk-...
-```
-
-The CLI auto-detects which key is available. If multiple are set, it asks you to pick.
-
-**3. Run from your project root**
-
-```bash
-cd your-project
-npx flarenet-cli normalize
-```
-
----
-
-## Commands
-
-### `normalize [path]`
-
-Scan and fix a Node.js project.
-
-```bash
-# Run in current directory
-flarenet normalize
-
-# Run against a specific path
-flarenet normalize ./my-backend
-
-# Pick a specific AI model
-flarenet normalize --model claude
-flarenet normalize --model gemini
-flarenet normalize --model openai
-
-# Analyze only — skip the agent
-flarenet normalize --skip-agent
-```
-
-| Flag | Description |
-|---|---|
-| `--model <name>` | AI provider: `claude`, `gemini`, `openai` |
-| `--skip-agent` | Analyze and report issues only, do not run the agent |
-
----
-
-## What it checks
-
-| Check | Severity | Why |
-|---|---|---|
-| Missing `start` script in package.json | Critical | FlarNet needs `npm start` to launch your app |
-| Hardcoded port number | Critical | Must use `process.env.PORT` for dynamic assignment |
-| No lockfile (`package-lock.json` / `yarn.lock`) | Critical | Reproducible installs required |
-| Hardcoded secrets or API keys in source | Critical | Security — must use environment variables |
-| No health endpoint (`/health`, `/ping`, `/status`) | Warning | Required for load balancer health checks |
-| Node version not specified | Warning | Prevents runtime version mismatches |
-
----
-
-## Supported AI providers
-
-| Provider | Model used | Key needed |
-|---|---|---|
-| **Claude** (Anthropic) | `claude-opus-4-5` | `ANTHROPIC_API_KEY` |
-| **Gemini** (Google) | `gemini-2.0-flash` | `GEMINI_API_KEY` |
-| **OpenAI** | `gpt-4o` | `OPENAI_API_KEY` |
-
----
-
-## What the agent does
-
-When issues are found, the CLI starts an agent loop:
-
-```
-  ◆ FlarNet Agent  ·  Claude  ·  2 issues
-
-  [r] read_file   server.js
-      ✓  const app = express()...
-  [w] write_file  server.js
-      ✓  Written: server.js
-  [r] read_file   package.json
-      ✓  {"name": "my-app"...
-  [w] write_file  package.json
-      ✓  Written: package.json
-  [$] run_command  npm install
-      ✓  added 142 packages
-
-  ✓ All issues fixed — ready to upload to FlarNet
-```
-
-The agent:
-- Reads your files to understand context
-- Makes the smallest surgical change per issue
-- Verifies each fix by re-reading the file
-- Runs `npm install` to confirm clean dependencies
-- Stops when all issues are resolved
-
----
+1. `flarenet normalize` runs 12 checks on the project.
+2. The AI agent fixes the issues. It reads and writes files, and runs commands such as `npm install`.
+3. `flarenet normalize --skip-agent` confirms the result.
 
 ## Requirements
 
-- Node.js >= 18
-- An API key for at least one supported provider
+- Node.js 20 or later
+- An API key for one AI provider, unless you only analyze
 
----
+## Setup
+
+The package is not published to npm yet. Run it from source:
+
+```bash
+git clone https://github.com/sahil2832005/flarenet-cli.git
+cd flarenet-cli
+npm install
+npm run build
+npm link
+```
+
+`npm link` makes the `flarenet` command available in every folder.
+
+Set the key of one provider:
+
+| Provider | Variable | Model |
+|---|---|---|
+| Claude | `ANTHROPIC_API_KEY` | `claude-sonnet-5-5` |
+| Gemini | `GEMINI_API_KEY` | `gemini-2.0-flash` |
+| OpenAI | `OPENAI_API_KEY` | `gpt-4o` |
+
+If more than one key is set, the CLI asks which provider to use.
+
+## Commands
+
+### normalize
+
+Analyzes a project and fixes its issues.
+
+```bash
+flarenet normalize [path]
+```
+
+| Option | Description |
+|---|---|
+| `--model <name>` | Provider to use: `claude`, `gemini`, or `openai` |
+| `--skip-agent` | Analyze only. Needs no API key |
+| `--watch` | Analyze again on every file change. Does not run the agent |
+
+Example output:
+
+```
+Project: simple-node (Express)
+
+  pass      Package name: "simple-node"
+  pass      Entry point "index.js" exists
+  critical  Hardcoded port number (index.js:3)
+  warning   No health endpoint found (index.js)
+
+1 critical, 1 warning
+```
+
+Before you run the agent:
+
+- Commit your work, so that you can undo the changes.
+- Move secrets out of the project folder. The agent can read every file, including `.env`, and sends what it reads to the AI provider.
+
+### setup
+
+Adds the FlareNet rules to the instruction files of your IDE.
+
+```bash
+flarenet setup [path] --all
+```
+
+| Option | File |
+|---|---|
+| `--cursor` | `.cursor/rules/flarenet.mdc` |
+| `--claude` | `CLAUDE.md` |
+| `--copilot` | `.github/copilot-instructions.md` |
+| `--windsurf` | `.windsurfrules` |
+
+## Checks
+
+| Check | Severity |
+|---|---|
+| `package.json` has a name | Critical |
+| Entry point exists | Critical |
+| `start` script exists and uses no dev tool | Critical |
+| Port comes from `process.env.PORT` | Critical |
+| Lockfile exists | Critical |
+| No secrets in code | Critical |
+| No `.env` file with real values | Critical |
+| No malware signatures | Critical |
+| No dangerous code patterns | Critical |
+| No source files in other languages | Critical |
+| Health route exists | Warning |
+| Node.js version is set | Warning |
+
+## Development
+
+| Command | Purpose |
+|---|---|
+| `npm run build` | Build to `dist/` |
+| `npm run dev` | Build on every change |
+| `npm run typecheck` | Check types |
+| `npm run lint` | Check code rules and formatting |
+| `npm run lint:fix` | Fix code rules and formatting |
+| `npm test` | Run the tests |
+
+## Repository
+
+```
+bin/                CLI entry
+src/agent/          AI agent, its tools, and the providers
+src/analyzers/      Project checks
+src/commands/       CLI commands
+src/types/          Shared types
+src/ui/             Terminal output
+src/utils/          Shared helpers
+tests/              Tests
+```
+
+## Engineering standards
+
+These rules match the FlareNet backend.
+
+### File names
+
+Every source file is `fn-<layer>-<descriptor>.ts`.
+
+| Layer | Folder | Example |
+|---|---|---|
+| `agent` | `src/agent/` | `fn-agent-tools.ts` |
+| `provider` | `src/agent/providers/` | `fn-provider-claude.ts` |
+| `analyzer` | `src/analyzers/` | `fn-analyzer-port.ts` |
+| `command` | `src/commands/` | `fn-command-normalize.ts` |
+| `type` | `src/types/` | `fn-type-analyzer.ts` |
+| `ui` | `src/ui/` | `fn-ui-results.ts` |
+| `util` | `src/utils/` | `fn-util-files.ts` |
+
+- The descriptor is kebab-case.
+- `index.ts` keeps its name.
+- Tests are in `tests/` and end in `.test.ts`.
+- A folder with a single file is not allowed.
+
+### Code
+
+- Indent: 4 spaces. Line length: 100 characters. Prettier applies both.
+- Named exports only.
+- JSDoc on exported functions. One line is enough.
+- Comment a constraint or a workaround. Do not restate the code.
+- No commented-out code.
+- Plain ASCII text in code and output. No icons or emoji.
+
+### Commits and branches
+
+- Commit: `<type>(<scope>): <description>`, such as `fix(analyzer): skip lockfiles in the secret scan`.
+- Branch: `<type>/<short-description>`, such as `fix/secret-scan`.
+- Types: `feat`, `fix`, `refactor`, `style`, `docs`, `chore`, `test`, `perf`.
 
 ## License
 
