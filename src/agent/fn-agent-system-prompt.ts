@@ -1,4 +1,4 @@
-import type { AnalyzerResult, Issue, IssueSeverity } from '../types/fn-type-analyzer.js';
+import type { Issue, IssueSeverity, ScanResult } from '../types/fn-type-scan.js';
 
 const EXPRESS_HEALTH = "app.get('/health', (_req, res) => res.json({ status: 'ok' }));";
 
@@ -16,8 +16,8 @@ const HEALTH_ROUTES: Record<string, string> = {
 };
 
 /** Builds the instructions for the agent from the issues of a project. */
-export function buildSystemPrompt(result: AnalyzerResult): string {
-    const { projectName, framework, entryPoint, issues, passed } = result;
+export function buildSystemPrompt(result: ScanResult): string {
+    const { projectName, framework, config, issues, passed } = result;
 
     return `You are the FlareNet normalization agent.
 Fix a Node.js codebase so that it passes the FlareNet deployment checks.
@@ -25,7 +25,7 @@ Fix a Node.js codebase so that it passes the FlareNet deployment checks.
 ## Project
 Name: ${projectName}
 Framework: ${framework}
-Entry point: ${entryPoint}
+Start command: ${config.commands.start ?? 'none'}
 Issues to fix: ${issues.length}
 
 ## Container
@@ -66,14 +66,24 @@ Use:
 Do not hardcode a value, even as a fallback.
 Add .env files with real values to .gitignore. Do not delete them.
 
-### Package name
-Use lowercase letters, numbers and hyphens:
-  "name": "my-app-name"
+### Shutdown
+Use, after the server starts:
+  process.on('SIGTERM', () => {
+    server.close(() => process.exit(0));
+  });
+Close the database connections before process.exit.
 
-### Entry point
-The file in scripts.start must exist.
-If it is a build output such as dist/index.js, run: npm run build
-If there is no build script, change start to a file that exists.
+### Service connections
+FlareNet creates these services and sets their URL. Read exactly these names:
+  PostgreSQL: process.env.DATABASE_URL
+  MySQL: process.env.DATABASE_URL (process.env.MYSQL_URL when the app also uses PostgreSQL)
+  MongoDB: process.env.MONGODB_URL
+  Redis: process.env.REDIS_URL
+Replace separate host, port, user and password settings with the URL.
+Rename the variable in .env.example too.
+
+### Other variables
+Do not rename any other variable. The user enters their values, such as API keys.
 
 ## Rules
 1. Fix only the issues listed below. Do not refactor or rename anything.
@@ -86,7 +96,7 @@ If there is no build script, change start to a file that exists.
 ## Issues
 ${formatIssues(issues, 'critical')}
 
-${formatIssues(issues, 'warning')}
+${formatIssues(issues, 'scaling')}
 
 ## Passed checks
 Do not change these.

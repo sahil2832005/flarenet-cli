@@ -10,6 +10,6 @@
         "resolveJsonModule": true,
         "noEmit": true
     },
-    "include": ["bin", "src", "tests", "*.config.ts"],
+    "include": ["bin", "src", "tests", "*.config.ts", "*.config.mts"],
     "exclude": ["node_modules", "dist"]
 }

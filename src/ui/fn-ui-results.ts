@@ -1,31 +1,62 @@
 import pc from 'picocolors';
-import type { AnalyzerResult, Issue, IssueSeverity } from '../types/fn-type-analyzer.js';
+import type { Issue, ScanResult } from '../types/fn-type-scan.js';
 
 const LABEL_WIDTH = 10;
 
-/** Prints the passed checks, the issues and a summary. */
-export function showResults(result: AnalyzerResult): void {
-    const { issues, passed, projectName, framework } = result;
+/** Prints what the project needs, the state of each rule and the open questions. */
+export function showResults(result: ScanResult): void {
+    const { projectName, framework, passed, issues, questions, unsupported } = result;
 
-    console.log(`\nProject: ${pc.bold(projectName)} (${framework})\n`);
-    for (const message of passed) {
-        console.log(`  ${pc.green('pass'.padEnd(LABEL_WIDTH))}${pc.dim(message)}`);
-    }
+    console.log(`\nProject: ${pc.bold(projectName)} (${framework})`);
+    showNeeds(result);
+
+    console.log(pc.bold('\nRules'));
+    for (const message of passed) showLine(pc.green, 'pass', message);
     for (const issue of issues) {
-        const location = issue.line ? `${issue.file}:${issue.line}` : issue.file;
-        console.log(`  ${severityLabel(issue.severity)}${issue.title} ${pc.dim(`(${location})`)}`);
+        const color = issue.severity === 'critical' ? pc.red : pc.yellow;
+        showLine(color, issue.severity, describeIssue(issue));
     }
-    console.log(`\n${summarize(issues)}\n`);
+
+    if (questions.length > 0) console.log(pc.bold('\nQuestions'));
+    for (const { message, options } of questions) {
+        showLine(pc.cyan, 'question', `${message} ${pc.dim(`(${options.join(', ')})`)}`);
+    }
+
+    if (unsupported.length > 0) console.log(pc.bold('\nNot supported yet'));
+    for (const name of unsupported) showLine(pc.red, 'blocked', name);
+
+    console.log(`\n${summarize(result)}\n`);
 }
 
-function severityLabel(severity: IssueSeverity): string {
-    const color = severity === 'critical' ? pc.red : pc.yellow;
-    return color(severity.padEnd(LABEL_WIDTH));
+function showNeeds({ config }: ScanResult): void {
+    const services = Object.entries(config.needs).map(([type, need]) => `${type} (${need.env})`);
+    const variables = Object.entries(config.env);
+    const namesFrom = (source: 'generated' | 'user') =>
+        variables
+            .filter(([, { from }]) => from === source)
+            .map(([name, { optional }]) => (optional ? pc.dim(`${name} (optional)`) : name))
+            .join(', ');
+
+    console.log(pc.bold('\nNeeds'));
+    showLine(pc.cyan, 'services', services.join(', ') || 'none');
+    showLine(pc.cyan, 'generated', namesFrom('generated') || 'none');
+    showLine(pc.cyan, 'from you', namesFrom('user') || 'none');
 }
 
-function summarize(issues: Issue[]): string {
-    if (issues.length === 0) return pc.green('All checks passed');
+function describeIssue(issue: Issue): string {
+    const location = issue.line ? `${issue.file}:${issue.line}` : issue.file;
+    return `Rule ${issue.rule}: ${issue.title} ${pc.dim(`(${location})`)}`;
+}
 
+function showLine(color: (text: string) => string, label: string, text: string): void {
+    console.log(`  ${color(label.padEnd(LABEL_WIDTH))}${text}`);
+}
+
+function summarize({ issues, questions, unsupported }: ScanResult): string {
     const critical = issues.filter((issue) => issue.severity === 'critical').length;
-    return `${critical} critical, ${issues.length - critical} warning`;
+    if (unsupported.length > 0) return pc.red('FlareNet cannot host this project yet.');
+    if (critical > 0) return pc.red(`Fix ${critical} critical issue${critical === 1 ? '' : 's'}.`);
+    if (questions.length > 0) return pc.yellow('Answer the questions to continue.');
+    if (issues.length > 0) return pc.yellow('Ready to host as a single copy.');
+    return pc.green('Ready to host and scale.');
 }

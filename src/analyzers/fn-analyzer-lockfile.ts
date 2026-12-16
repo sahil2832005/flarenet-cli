@@ -1,30 +1,29 @@
-import path from 'node:path';
-import fs from 'fs-extra';
-import type { CheckResult } from '../types/fn-type-analyzer.js';
-import { failed, passed } from '../utils/fn-util-check-result.js';
+import { findPackageManagers, LOCKFILES } from '../detectors/fn-detector-runtime.js';
+import type { CheckResult, ProjectFacts } from '../types/fn-type-scan.js';
+import { checkResult } from '../utils/fn-util-check-result.js';
 
-const LOCKFILES = [
-    { file: 'package-lock.json', manager: 'npm' },
-    { file: 'yarn.lock', manager: 'yarn' },
-    { file: 'pnpm-lock.yaml', manager: 'pnpm' },
-    { file: 'bun.lockb', manager: 'bun' },
-];
+/** Rule 1: the project has exactly one lockfile. */
+export function checkLockfile({ project }: ProjectFacts): CheckResult {
+    const managers = findPackageManagers(project);
+    if (managers.length === 1) return checkResult([], `Lockfile found (${managers[0]})`);
 
-/** Checks that the project has a lockfile. */
-export async function checkLockfile(projectPath: string): Promise<CheckResult> {
-    for (const { file, manager } of LOCKFILES) {
-        if (await fs.pathExists(path.join(projectPath, file))) {
-            return passed(`Lockfile found (${manager})`);
-        }
-    }
-
-    return failed({
-        id: 'missing-lockfile',
-        severity: 'critical',
-        title: 'No lockfile found',
-        file: 'package.json',
-        current: 'No package-lock.json, yarn.lock, or pnpm-lock.yaml',
-        required: 'A lockfile must exist for reproducible installs',
-        fix: 'Run "npm install" to generate package-lock.json',
-    });
+    const lockfiles = Object.keys(LOCKFILES).filter((file) => project.files.includes(file));
+    const isMissing = lockfiles.length === 0;
+    return checkResult(
+        [
+            {
+                id: isMissing ? 'missing-lockfile' : 'several-lockfiles',
+                rule: 1,
+                severity: 'critical',
+                title: isMissing ? 'No lockfile' : 'More than one lockfile',
+                file: 'package.json',
+                current: isMissing ? 'No npm, yarn or pnpm lockfile' : lockfiles.join(', '),
+                required: 'Exactly one lockfile in the project root',
+                fix: isMissing
+                    ? 'Run "npm install" and commit package-lock.json. Remove it from .gitignore.'
+                    : 'Keep the lockfile of the package manager you use. Delete the others.',
+            },
+        ],
+        '',
+    );
 }

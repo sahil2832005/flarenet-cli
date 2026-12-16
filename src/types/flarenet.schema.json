@@ -1,0 +1,210 @@
+{
+    "$schema": "http://json-schema.org/draft-07/schema#",
+    "title": "flarenet.json",
+    "description": "Describes what a Node.js backend needs to run on FlareNet.",
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["version", "runtime", "commands", "health", "needs", "env"],
+    "properties": {
+        "$schema": {
+            "type": "string"
+        },
+        "version": {
+            "description": "Format version.",
+            "const": 1
+        },
+        "runtime": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["node", "packageManager"],
+            "properties": {
+                "node": {
+                    "description": "Node.js major version.",
+                    "type": "string",
+                    "pattern": "^[1-9][0-9]$"
+                },
+                "packageManager": {
+                    "enum": ["npm", "yarn", "pnpm"]
+                }
+            }
+        },
+        "commands": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["start"],
+            "properties": {
+                "build": {
+                    "description": "Builds the app. Runs once per image.",
+                    "$ref": "#/definitions/command"
+                },
+                "start": {
+                    "description": "Starts the web server. Runs in every copy.",
+                    "$ref": "#/definitions/command"
+                },
+                "migrate": {
+                    "description": "Updates the database tables. Runs once per deploy.",
+                    "$ref": "#/definitions/command"
+                },
+                "worker": {
+                    "description": "Runs background jobs outside the web server.",
+                    "$ref": "#/definitions/command"
+                }
+            }
+        },
+        "health": {
+            "description": "Path that returns 200 without a login.",
+            "type": "string",
+            "pattern": "^/[A-Za-z0-9/_.-]*$"
+        },
+        "needs": {
+            "description": "Services that FlareNet creates. Each one uses its standard variable.",
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "postgres": {
+                    "$ref": "#/definitions/postgresService"
+                },
+                "mysql": {
+                    "$ref": "#/definitions/mysqlService"
+                },
+                "mongodb": {
+                    "$ref": "#/definitions/mongodbService"
+                },
+                "redis": {
+                    "$ref": "#/definitions/redisService"
+                }
+            }
+        },
+        "env": {
+            "description": "Variables the app reads, except PORT, NODE_ENV and service URLs.",
+            "type": "object",
+            "propertyNames": {
+                "type": "string",
+                "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+                "not": {
+                    "enum": ["PORT", "NODE_ENV"]
+                }
+            },
+            "additionalProperties": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["from"],
+                "properties": {
+                    "from": {
+                        "description": "Who sets the value.",
+                        "enum": ["generated", "user"]
+                    },
+                    "optional": {
+                        "description": "True when the app works without the variable.",
+                        "type": "boolean"
+                    }
+                }
+            }
+        }
+    },
+    "if": {
+        "type": "object",
+        "required": ["needs"],
+        "properties": {
+            "needs": {
+                "type": "object",
+                "anyOf": [
+                    {
+                        "required": ["postgres"]
+                    },
+                    {
+                        "required": ["mysql"]
+                    }
+                ]
+            }
+        }
+    },
+    "then": {
+        "type": "object",
+        "properties": {
+            "commands": {
+                "type": "object",
+                "required": ["migrate"]
+            }
+        }
+    },
+    "definitions": {
+        "command": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500,
+            "not": {
+                "$comment": "Rejects a URL that contains a password.",
+                "pattern": "://[^/\\s:@]*:[^/\\s@]+@"
+            }
+        },
+        "postgresService": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["env", "evidence"],
+            "properties": {
+                "env": {
+                    "description": "Variable that FlareNet sets to the connection URL.",
+                    "const": "DATABASE_URL"
+                },
+                "evidence": {
+                    "description": "File that shows the app uses the service.",
+                    "type": "string",
+                    "minLength": 1,
+                    "pattern": "^(?!/)(?!.*://)(?!(.*/)?\\.\\.(/|$)).+$"
+                }
+            }
+        },
+        "mysqlService": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["env", "evidence"],
+            "properties": {
+                "env": {
+                    "description": "Variable that FlareNet sets to the connection URL.",
+                    "enum": ["DATABASE_URL", "MYSQL_URL"]
+                },
+                "evidence": {
+                    "description": "File that shows the app uses the service.",
+                    "type": "string",
+                    "minLength": 1,
+                    "pattern": "^(?!/)(?!.*://)(?!(.*/)?\\.\\.(/|$)).+$"
+                }
+            }
+        },
+        "mongodbService": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["env", "evidence"],
+            "properties": {
+                "env": {
+                    "description": "Variable that FlareNet sets to the connection URL.",
+                    "const": "MONGODB_URL"
+                },
+                "evidence": {
+                    "description": "File that shows the app uses the service.",
+                    "type": "string",
+                    "minLength": 1,
+                    "pattern": "^(?!/)(?!.*://)(?!(.*/)?\\.\\.(/|$)).+$"
+                }
+            }
+        },
+        "redisService": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["env", "evidence"],
+            "properties": {
+                "env": {
+                    "description": "Variable that FlareNet sets to the connection URL.",
+                    "const": "REDIS_URL"
+                },
+                "evidence": {
+                    "description": "File that shows the app uses the service.",
+                    "type": "string",
+                    "minLength": 1,
+                    "pattern": "^(?!/)(?!.*://)(?!(.*/)?\\.\\.(/|$)).+$"
+                }
+            }
+        }
+    }
+}

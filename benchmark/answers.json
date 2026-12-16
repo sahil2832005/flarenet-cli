@@ -1,0 +1,875 @@
+[
+    {
+        "repo": "Abdodiab2005/whatsapp-api",
+        "commit": "9ed25691bdc07c1d65b0dc1ef3cfb663718d606c",
+        "services": [],
+        "blocked": ["SQLite"],
+        "start": "node index.js",
+        "health": "/healthz"
+    },
+    {
+        "repo": "afrittella/fastify-typescript-starter",
+        "commit": "02ef7879a0b8e673fb4cc622b379bbe992b6b04f",
+        "services": [],
+        "blocked": [],
+        "start": "node dist/index.js",
+        "health": null,
+        "env": {
+            "required": ["LOG_LEVEL", "APP_NAME", "APP_VERSION"],
+            "optional": ["APP_DESCRIPTION", "HOST"],
+            "generated": [],
+            "ignore": ["CACHE_URI"]
+        }
+    },
+    {
+        "repo": "alireza-msvi13/cafino",
+        "commit": "b10f375a5bec1a09eba42cdaf2f3782aafa44296",
+        "services": ["postgres"],
+        "blocked": [],
+        "start": "node dist/main",
+        "health": null
+    },
+    {
+        "repo": "amkjs/amk",
+        "commit": "ba4635c2cc3d01efcad908da3ada42afe126aa81",
+        "services": [],
+        "blocked": ["SQLite"],
+        "start": "node --env-file=.env dist/app.js",
+        "health": null
+    },
+    {
+        "repo": "bmurdock/starter-api",
+        "commit": "ddff5f99f49f7ba1d2212af08d3ede22e5359c04",
+        "services": ["mongodb"],
+        "blocked": [],
+        "start": "node server.js",
+        "health": null
+    },
+    {
+        "repo": "ckdnd99/node-express-drizzle-api",
+        "commit": "78e955a60aa85dca6a8a33a0ebd0c465404978ef",
+        "services": ["postgres", "redis"],
+        "blocked": ["Bun"],
+        "start": null,
+        "health": null
+    },
+    {
+        "repo": "cowuake/fast-lazy-bee",
+        "commit": "cd0492ca5a256e82eaca7170a4d334ddb78c4bc1",
+        "services": ["mongodb"],
+        "blocked": [],
+        "start": "node dist/src/server.js",
+        "health": "/api/v1/health",
+        "env": {
+            "required": [],
+            "optional": ["MONGO_IMAGE"],
+            "generated": [],
+            "ignore": ["APP_PORT", "MONGO_DB_NAME"]
+        }
+    },
+    {
+        "repo": "deadislove/nestJS-modular-monolith-architecture-template",
+        "commit": "de2825d4628b29837c4b64d79a47924b5f5d9884",
+        "services": "ask",
+        "blocked": [],
+        "start": "node dist/main",
+        "health": null
+    },
+    {
+        "repo": "deadislove/nestJS-modular-monolith-cqrs-event-sourcing-architecture-template",
+        "commit": "489b78d4e2f689c8c01e39d03abaf3150e023ce3",
+        "services": "ask",
+        "blocked": ["Kafka"],
+        "start": "node dist/main",
+        "health": null
+    },
+    {
+        "repo": "dreygur/rest-api-boilerplate",
+        "commit": "9d68f65498715c4a65271235fd6156057a0db04d",
+        "services": ["mongodb"],
+        "blocked": [],
+        "start": "node dist/index.js",
+        "health": "unknown"
+    },
+    {
+        "repo": "fadhlaouir/express-node-starter",
+        "commit": "0da5938daa211d4a84fc5f9bae343c51e2728d49",
+        "services": ["mongodb"],
+        "blocked": [],
+        "start": "node --env-file-if-exists=.env server.js",
+        "health": "/health"
+    },
+    {
+        "repo": "fasluolassery/ts-express-scaffold",
+        "commit": "9eb46dd9f2be9a62ca53b245252b72026794b35c",
+        "services": ["mongodb"],
+        "blocked": [],
+        "start": "node dist/server.js",
+        "health": "unknown"
+    },
+    {
+        "repo": "gayanukabulegoda/LearnFlow-BACKEND",
+        "commit": "5a1540fe5bf60d7b4c043b2a650a4c7ec5461664",
+        "services": ["mysql"],
+        "blocked": [],
+        "start": null,
+        "health": "/api/health",
+        "env": {
+            "required": [],
+            "optional": [
+                "JWT_EXPIRES_IN",
+                "ACCESS_TOKEN_EXPIRES_IN",
+                "REFRESH_TOKEN_EXPIRES_IN",
+                "ACCESS_TOKEN_COOKIE_MAX_AGE",
+                "REFRESH_TOKEN_COOKIE_MAX_AGE",
+                "CLIENT_URL",
+                "CURRENT_API_VERSION"
+            ],
+            "generated": ["JWT_SECRET"]
+        }
+    },
+    {
+        "repo": "Heliobond/backend",
+        "commit": "e08ce17fe189869bbef225553856dd9a799b7db9",
+        "services": ["postgres"],
+        "blocked": ["Bun"],
+        "start": "node dist/index.js",
+        "health": "/health"
+    },
+    {
+        "repo": "I-am-Tofunmi/property-listings-api",
+        "commit": "e5163001146bcf0744a1df10bb315fd538e88b65",
+        "services": ["postgres"],
+        "blocked": [],
+        "start": "node src/index.js",
+        "health": "/health",
+        "env": {
+            "required": ["CORS_ORIGIN"],
+            "optional": [],
+            "generated": ["JWT_SECRET"]
+        }
+    },
+    {
+        "repo": "iamdurant/flowgoogle2api",
+        "commit": "a50f6103433cc9d2996602be0766862bc539a0a3",
+        "services": [],
+        "blocked": [],
+        "start": null,
+        "health": "/health"
+    },
+    {
+        "repo": "kirschzao/nestjs-backend-template",
+        "commit": "3999fb4ea54b52444a99d2f55777c772369a5982",
+        "services": ["postgres", "redis"],
+        "blocked": [],
+        "start": "node dist/main",
+        "health": "/health"
+    },
+    {
+        "repo": "leiguunjong/nestjs-message-center",
+        "commit": "651caf86d83666797e840d2267f25a520b56dde2",
+        "services": ["mysql"],
+        "blocked": [],
+        "start": "node dist/main",
+        "health": null,
+        "env": {
+            "required": ["JWT_EXPIRES_IN"],
+            "optional": [],
+            "generated": ["JWT_SECRET"],
+            "ignore": ["APP_NAME", "APP_PORT"]
+        }
+    },
+    {
+        "repo": "LOctavioDev/backend-app",
+        "commit": "410c692a41008b1f232acb103f4898bb2a0f0010",
+        "services": ["postgres", "redis", "mongodb"],
+        "blocked": [],
+        "start": "node ./dist/index.js",
+        "health": null
+    },
+    {
+        "repo": "LukenSkyne/Badges",
+        "commit": "ade3864914152160baec8bcd68aad6273132da77",
+        "services": [],
+        "blocked": [],
+        "start": null,
+        "health": null
+    },
+    {
+        "repo": "managemeals/manage-meals-api",
+        "commit": "dc86f9bd5dd83021c2d0df7a548beaf7ef652c4f",
+        "services": ["mongodb", "redis"],
+        "blocked": ["RabbitMQ"],
+        "start": "node build/index.js",
+        "health": "/infra/health"
+    },
+    {
+        "repo": "marketinglior-pixel/agentbill",
+        "commit": "6697921824d9a11eee421ad902c2a0edf1366bbd",
+        "services": ["postgres"],
+        "blocked": [],
+        "start": "node dist/server.js",
+        "health": "/health"
+    },
+    {
+        "repo": "martitis/G5API-newgen",
+        "commit": "2417b192691ccfb09d23d171feccff4bbe3a95d9",
+        "services": ["mysql", "redis"],
+        "blocked": [],
+        "start": null,
+        "health": "/health"
+    },
+    {
+        "repo": "md-abu-kayser/express-backend",
+        "commit": "01db619402a97e326640308c7bc914f72cf119d1",
+        "services": ["postgres"],
+        "blocked": [],
+        "start": "node dist/server.js",
+        "health": "/health",
+        "env": {
+            "required": [],
+            "optional": ["JWT_EXPIRES_IN", "JWT_REFRESH_EXPIRES_IN"],
+            "generated": ["JWT_SECRET"]
+        }
+    },
+    {
+        "repo": "MohammedWalid22/Social-Media-API",
+        "commit": "925f94e2959ed996dd416f356acf088680d6f205",
+        "services": ["redis", "mongodb"],
+        "blocked": [],
+        "start": "node server.js",
+        "health": "/health"
+    },
+    {
+        "repo": "montasim/inventory-management-system-server",
+        "commit": "72744ca3b2bbc133a9c99f0eb23bd4a47006c52c",
+        "services": ["mongodb"],
+        "blocked": [],
+        "start": "node index.js",
+        "health": null
+    },
+    {
+        "repo": "MrEshrati/NodeJs-Templates",
+        "commit": "5cb9797cb832c4bcd5a7241babf32818a11c527f",
+        "services": ["mongodb"],
+        "blocked": [],
+        "start": "node app.js",
+        "health": "/health/live",
+        "env": {
+            "required": [
+                "FRONTEND_URL",
+                "GOOGLE_CLIENT_ID",
+                "PAYMENT_PROVIDER",
+                "PAYMENT_FAKE_MODE"
+            ],
+            "optional": [
+                "STRIPE_SECRET_KEY",
+                "STRIPE_PUBLISHABLE_KEY",
+                "STRIPE_WEBHOOK_SECRET",
+                "ZARINPAL_MERCHANT_ID",
+                "ZARINPAL_CALLBACK_URL"
+            ],
+            "generated": [
+                "JWT_SECRET",
+                "OTP_SECRET",
+                "LOGIN_THROTTLE_SECRET",
+                "REQUEST_THROTTLE_SECRET",
+                "PAYMENT_IDEMPOTENCY_SECRET"
+            ]
+        }
+    },
+    {
+        "repo": "nayeem-miah/TalkNative-English-Practice-Platform-api",
+        "commit": "5fbc550bc62c8db1d631e8aaaaee2f2336e8c1cb",
+        "services": ["mongodb", "redis"],
+        "blocked": [],
+        "start": "node dist/server.js",
+        "health": null
+    },
+    {
+        "repo": "NguyenMinhDuc163/Edtech-Core-Api",
+        "commit": "9137d57837711be52ab6c8eae0e16aee8df68a2e",
+        "services": ["postgres"],
+        "blocked": [],
+        "start": null,
+        "health": null
+    },
+    {
+        "repo": "nicolassmotta/boilerplate-lions-dev",
+        "commit": "4411846edc701969a93e312c0fb5642c85498dff",
+        "services": ["mongodb"],
+        "blocked": [],
+        "start": "node src/server.js",
+        "health": null,
+        "env": {
+            "required": [],
+            "optional": ["BCRYPT_SALT_ROUNDS", "JWT_EXPIRES_IN"],
+            "generated": ["JWT_SECRET"]
+        }
+    },
+    {
+        "repo": "orassayag/node-vidly-deployment",
+        "commit": "af38346e4256e60c6599e9af5cbc3a277117a95c",
+        "services": ["mongodb"],
+        "blocked": [],
+        "start": "node index.js",
+        "health": null
+    },
+    {
+        "repo": "pH-7/ProjectU-simple-clean-nodeJS-API",
+        "commit": "46b9cfee1dae4de8861900c195f70eb2381d64f5",
+        "services": [],
+        "blocked": [],
+        "start": null,
+        "health": "unknown"
+    },
+    {
+        "repo": "prashantnirgun/express-mysql-passport-jwt-api",
+        "commit": "75c6f51ca696f6e2562bc7294bf66a0ed7d67d03",
+        "services": ["mysql"],
+        "blocked": [],
+        "start": "node server",
+        "health": null,
+        "env": {
+            "required": [],
+            "optional": [],
+            "generated": ["JWT_SECRET"],
+            "ignore": ["DIALECT", "HOST"]
+        }
+    },
+    {
+        "repo": "r0533154639-arch/User-Desk",
+        "commit": "72b65a52cc22f271be1f3587c3de4f9f45af4bb7",
+        "services": ["mysql"],
+        "blocked": [],
+        "start": "node server.js",
+        "health": null
+    },
+    {
+        "repo": "samehadaku-care/samehadaku-rest-api",
+        "commit": "68231f72714ff7a709ae930e92764d4f3eeb9685",
+        "services": [],
+        "blocked": [],
+        "start": "node bin/www",
+        "health": null
+    },
+    {
+        "repo": "SB2318/ultimatehealth-backend",
+        "commit": "5ee64eaf61090d80ad90c3e2a9cd4b6cf34cb96a",
+        "services": ["mongodb", "redis"],
+        "blocked": ["Firebase", "Kafka"],
+        "start": "node index.js",
+        "health": null
+    },
+    {
+        "repo": "the-app-artisan/express-ts-api",
+        "commit": "4894fb2db98b5d04236c4b8362956227e50f01d5",
+        "services": [],
+        "blocked": ["SQLite"],
+        "start": "node dist/index.js",
+        "health": null,
+        "env": {
+            "required": [],
+            "optional": [],
+            "generated": ["JWT_SECRET"],
+            "ignore": ["DATABASE_URL"]
+        }
+    },
+    {
+        "repo": "udinmoInc/api_auth_example",
+        "commit": "b1f52c81fefbd8c16a6e3477e54c0057db232bb0",
+        "services": ["postgres", "redis"],
+        "blocked": [],
+        "start": "node dist/app.js",
+        "health": "unknown"
+    },
+    {
+        "repo": "vicky-gonsalves/home-automation-api",
+        "commit": "16c94b56a75cd311a3af9845f08a335b81a04ba1",
+        "services": ["mongodb"],
+        "blocked": [],
+        "start": null,
+        "health": null
+    },
+    {
+        "repo": "vikiru/restasaurus",
+        "commit": "91d63f46920c1bd59666a6ed9ca5f1f7c90b1af3",
+        "services": ["mongodb"],
+        "blocked": [],
+        "start": "node .",
+        "health": null
+    },
+    {
+        "repo": "AbbasRostami/Course-Shop-Express-JS",
+        "commit": "c7ddc16eb8cf0d1fa6d0cbf53bb79069da0cfad2",
+        "services": ["postgres"],
+        "blocked": [],
+        "start": null,
+        "health": "/health"
+    },
+    {
+        "repo": "ahmadalsharef2/nodejs-backend-starter-kit",
+        "commit": "32299a37b224bd0edbdca0fb58cda614355eee62",
+        "services": ["mongodb"],
+        "blocked": ["Elasticsearch"],
+        "start": "node src/index.js",
+        "health": "/health"
+    },
+    {
+        "repo": "AtaDevPro/nestjs-api-starter",
+        "commit": "00faf141d6bbf167032f61add45cd523aa453e7a",
+        "services": ["postgres"],
+        "blocked": [],
+        "start": "node dist/main.js",
+        "health": "unknown",
+        "env": {
+            "required": [],
+            "optional": [
+                "API_PREFIX",
+                "API_VERSION",
+                "APP_NAME",
+                "APP_VERSION",
+                "CORS_ORIGINS",
+                "DATABASE_SSL",
+                "JWT_ACCESS_EXPIRES_IN",
+                "JWT_REFRESH_EXPIRES_IN",
+                "LOG_LEVEL",
+                "SWAGGER_ENABLED",
+                "TRUST_PROXY_HOPS"
+            ],
+            "generated": ["JWT_ACCESS_SECRET", "JWT_REFRESH_SECRET"],
+            "ignore": ["TEST_DATABASE_URL"]
+        }
+    },
+    {
+        "repo": "barthez-kenwou/backend-init",
+        "commit": "662b63f7196dc4b5fcf1c4d18fc263d7b2f24cca",
+        "services": ["mongodb", "redis"],
+        "blocked": [],
+        "start": "node -r module-alias/register dist/index.js",
+        "health": "unknown"
+    },
+    {
+        "repo": "brayandiazc/udd-api-node",
+        "commit": "ccbaed61597d215b664bc804d8699f66cacc8d02",
+        "services": [],
+        "blocked": [],
+        "start": "node index.js",
+        "health": null
+    },
+    {
+        "repo": "Canopychain/canopychain-backend",
+        "commit": "7feae0c22aa9c198a11b0ba6732adb73621b1d17",
+        "services": ["postgres"],
+        "blocked": [],
+        "start": "node dist/index.js",
+        "health": "/health",
+        "env": {
+            "required": [
+                "ADMIN_ADDRESS",
+                "ATTESTOR_SECRET_KEY",
+                "GFW_API_KEY",
+                "MILESTONE_VAULT_CONTRACT_ID",
+                "PROJECT_REGISTRY_CONTRACT_ID"
+            ],
+            "optional": [
+                "CORS_ORIGINS",
+                "GFW_API_BASE_URL",
+                "GFW_MAX_BACKOFF_MS",
+                "GFW_MAX_OBSERVATION_GAP_SECONDS",
+                "GFW_POLL_INTERVAL_MS",
+                "INDEXER_POLL_INTERVAL_MS",
+                "LOG_LEVEL",
+                "SOROBAN_NETWORK_PASSPHRASE",
+                "SOROBAN_RPC_URL"
+            ],
+            "generated": []
+        }
+    },
+    {
+        "repo": "corsmirror/CORSmirror",
+        "commit": "e2375a095905b49b7a23fdb26ddadcb1bd384c10",
+        "services": [],
+        "blocked": [],
+        "start": "node bin/www",
+        "health": "/healthcheck"
+    },
+    {
+        "repo": "dinushchathurya/nodejs-graphql",
+        "commit": "abc22976900a5bbe019bb523bcdce599bf2d88e1",
+        "services": ["mongodb"],
+        "blocked": [],
+        "start": "node server/index.js",
+        "health": null
+    },
+    {
+        "repo": "faraz455/nestjs-prisma-mysql",
+        "commit": "22a585145e1c86db53cca97bdf0ea4845903ab34",
+        "services": ["mysql"],
+        "blocked": [],
+        "start": "node dist/main",
+        "health": "/health",
+        "env": {
+            "required": [],
+            "optional": ["LOG_QUERIES", "LOG_REQUESTS", "PRODUCTION"],
+            "generated": ["JWT_SECRET", "AUTH_COOKIE_SECRET"]
+        }
+    },
+    {
+        "repo": "FxxMorgan/GameHubApi",
+        "commit": "44a7a56a41c45f91b482325e171efea6c26b392f",
+        "services": [],
+        "blocked": [],
+        "start": "node cli.js",
+        "health": null
+    },
+    {
+        "repo": "harshitpandya-cg/notes-app",
+        "commit": "4f955d88d87c1aeac28721b1ccbe5af74e18ed7e",
+        "services": ["mongodb"],
+        "blocked": [],
+        "start": "node src/index.js",
+        "health": null
+    },
+    {
+        "repo": "HongDiep18/commercial-advertising-management-be",
+        "commit": "416af88c6bbb3e91bb4018e9fbebd78d3eff92b0",
+        "services": ["postgres"],
+        "blocked": [],
+        "start": "node dist/src/main",
+        "health": "unknown"
+    },
+    {
+        "repo": "jerrychong25/node-express-mongo-nodemailer-password-reset-jwt",
+        "commit": "627e415733bb5a1d86d19623e600d3875976946b",
+        "services": ["mongodb"],
+        "blocked": [],
+        "start": null,
+        "health": null
+    },
+    {
+        "repo": "kavindu-kodikara/ChatApp-Backend",
+        "commit": "6b00a10089805939c6ae3a1c8076baecf0f83940",
+        "services": ["mysql"],
+        "blocked": [],
+        "start": null,
+        "health": null
+    },
+    {
+        "repo": "likui628/node-ts-express-prisma-starter",
+        "commit": "45a19b35b985319a01f993b12362abb492dbb7ac",
+        "services": ["postgres"],
+        "blocked": [],
+        "start": "unknown",
+        "health": null,
+        "env": {
+            "required": [],
+            "optional": [
+                "LOG_LEVEL",
+                "LOG_FILE_PATH",
+                "LOG_DATE_PATTERN",
+                "LOG_ZIPPED_ARCHIVE",
+                "LOG_MAX_SIZE",
+                "LOG_MAX_FILES"
+            ],
+            "generated": ["ACCESS_TOKEN_SECRET", "TOKEN_SECRET"]
+        }
+    },
+    {
+        "repo": "lucascampos42/nest-boilerplate-rbac",
+        "commit": "d64082d8885e515dda6af0013171c0657dae812f",
+        "services": ["postgres"],
+        "blocked": [],
+        "start": "node dist/main",
+        "health": "unknown"
+    },
+    {
+        "repo": "luccasfr/fastify-boilerplate",
+        "commit": "6f90b9b3a425c6a1e8226d9356812d03b48f3d30",
+        "services": [],
+        "blocked": ["SQLite"],
+        "start": "node dist/index.js",
+        "health": "unknown",
+        "env": {
+            "required": [],
+            "optional": ["CORS_ORIGINS", "HOST"],
+            "generated": ["JWT_SECRET"],
+            "ignore": ["DATABASE_URL"]
+        }
+    },
+    {
+        "repo": "LuchoBazz/express-ts-rest-starter-kit",
+        "commit": "f396e7d2220e59441597493f3145209cb7888e7f",
+        "services": ["postgres"],
+        "blocked": ["Firebase", "Supabase"],
+        "start": "node ./build/src/app/server.js",
+        "health": "/health"
+    },
+    {
+        "repo": "M-Talha-Atif/moodly-api",
+        "commit": "2f1d85cb9bf9f5799372648558136782540e3a31",
+        "services": ["postgres", "redis", "mongodb"],
+        "blocked": "unknown",
+        "start": "node -r ./dist/tracing.js dist/main",
+        "health": null
+    },
+    {
+        "repo": "MarcosMorelli/node-express-boilerplate",
+        "commit": "e3a6fbdc81c260aca61eacafd8852b77f3b0d49a",
+        "services": ["mongodb"],
+        "blocked": [],
+        "start": "node src/index.js",
+        "health": "/health",
+        "env": {
+            "required": [],
+            "optional": [
+                "LOG_LEVEL",
+                "JWT_ACCESS_EXPIRATION_MINUTES",
+                "JWT_REFRESH_EXPIRATION_DAYS",
+                "JWT_RESET_PASSWORD_EXPIRATION_MINUTES",
+                "JWT_VERIFY_EMAIL_EXPIRATION_MINUTES",
+                "SMTP_HOST",
+                "SMTP_PORT",
+                "SMTP_USERNAME",
+                "SMTP_PASSWORD",
+                "EMAIL_FROM"
+            ],
+            "generated": ["JWT_SECRET"]
+        }
+    },
+    {
+        "repo": "middlegear/kenjitsu",
+        "commit": "2a72a2ba7211194c8ee4527118e7d6bb0369f2b3",
+        "services": ["postgres", "redis"],
+        "blocked": "unknown",
+        "start": "node dist/server.js",
+        "health": null
+    },
+    {
+        "repo": "montasim/node-express-boilerplate",
+        "commit": "052f2fc77eb645dcb2ac0f3d80e27c170e5f7f23",
+        "services": ["mongodb"],
+        "blocked": [],
+        "start": null,
+        "health": "/status"
+    },
+    {
+        "repo": "rameezimdad/baileys-api",
+        "commit": "b39e2883ab0cd95efe082d9f94f079e276d16b73",
+        "services": [],
+        "blocked": ["SQLite"],
+        "start": "node src/server.js",
+        "health": "/healthz"
+    },
+    {
+        "repo": "Robinishear/prisma-blog-server",
+        "commit": "9507ba5fb195e6a0f0e9f96f3503fc55b0f3c947",
+        "services": ["postgres"],
+        "blocked": [],
+        "start": null,
+        "health": null,
+        "env": {
+            "required": [],
+            "optional": [],
+            "generated": ["BETTER_AUTH_SECRET"],
+            "ignore": ["APP_URL"]
+        }
+    },
+    {
+        "repo": "Sam8r/TGWebDrive",
+        "commit": "5058246a9a5d34384367a8fe2ed33f1bc9cde63f",
+        "services": [],
+        "blocked": ["SQLite"],
+        "start": "node src/server.js",
+        "health": "/api/health"
+    },
+    {
+        "repo": "samgozman/finra-short-api",
+        "commit": "b8d141de8a3cb57411078b02c48d6996452ded9a",
+        "services": ["mongodb"],
+        "blocked": [],
+        "start": "node dist/main",
+        "health": "/health",
+        "env": {
+            "required": ["ADMIN_SECRET", "ANALYZER_TOKEN", "SENTRY_DSN"],
+            "optional": ["ANALYZER_URL", "SENTRY_TRACE_RATE"],
+            "generated": ["JWT_SECRET"],
+            "ignore": [
+                "MONGODB_URL",
+                "MONGODB_NAME",
+                "MONGODB_PORT",
+                "MONGO_INITDB_ROOT_USERNAME",
+                "MONGO_INITDB_ROOT_PASSWORD"
+            ]
+        }
+    },
+    {
+        "repo": "Shubham-Redkar/quote-management-api",
+        "commit": "f7fdd1136392add051b12376f9e1398b9d55efb4",
+        "services": ["postgres"],
+        "blocked": [],
+        "start": "node dist/server.js",
+        "health": null,
+        "env": {
+            "required": ["FASTAPI_URL"],
+            "optional": [],
+            "generated": []
+        }
+    },
+    {
+        "repo": "Silent-Watcher/zoomon-api",
+        "commit": "e22d17bde59601ba89d2a1dd9ae1a22c1d3e4a77",
+        "services": ["mongodb", "redis"],
+        "blocked": [],
+        "start": "node dist/main",
+        "health": null,
+        "env": {
+            "required": [
+                "LOG_LEVEL",
+                "REQUEST_TIMEOUT_MS",
+                "STORAGE_PROVIDER",
+                "MINIO_ENDPOINT",
+                "MINIO_PORT",
+                "MINIO_ACCESS_KEY",
+                "MINIO_SECRET_KEY",
+                "MINIO_BUCKET_NAME",
+                "MINIO_PUBLIC_URL",
+                "CLAMAV_HOST",
+                "CLAMAV_PORT",
+                "CLAMAV_TIMEOUT"
+            ],
+            "optional": [
+                "APP_ENV",
+                "MINIO_USE_SSL",
+                "EMAIL_PROVIDER",
+                "SMTP_HOST",
+                "SMTP_PORT",
+                "nodeEnv"
+            ],
+            "generated": ["CURSOR_SECRET", "CSRF_SECRET", "SESSION_SECRET"],
+            "ignore": [
+                "MONGO_DB",
+                "MONGO_USER",
+                "MONGO_PASS",
+                "MONGO_AUTH_SOURCE",
+                "SERVER_HOST",
+                "SERVER_PORT"
+            ]
+        }
+    },
+    {
+        "repo": "singi-labs/barazo-api",
+        "commit": "d4b24d39e3ebe6a7d07e6ca5d7d972f63fe4b5f3",
+        "services": ["postgres", "redis"],
+        "blocked": "unknown",
+        "start": "node dist/server.js",
+        "health": "/api/health"
+    },
+    {
+        "repo": "slowlyh/Api",
+        "commit": "eed0021619e1ec2c000082d60021d7a0c5977a9f",
+        "services": [],
+        "blocked": [],
+        "start": "node --no-deprecation index.js",
+        "health": "/health"
+    },
+    {
+        "repo": "sn0914r/ekart-backend",
+        "commit": "d8dfee81c9c36b297dd0a01580bb20046e8025ed",
+        "services": ["mongodb", "redis"],
+        "blocked": [],
+        "start": "node dist/src/server.js",
+        "health": "/health",
+        "env": {
+            "required": [
+                "CLOUDINARY_CLOUD_NAME",
+                "CLOUDINARY_API_KEY",
+                "CLOUDINARY_API_SECRET",
+                "FRONTEND_URL",
+                "JWT_ACCESS_TOKEN_EXPIRES",
+                "JWT_REFRESH_TOKEN_EXPIRES",
+                "PAYMENT_SERVICE_API_URL",
+                "PAYMENT_SERVICE_SECRET"
+            ],
+            "optional": ["CLIENT_ORIGINS"],
+            "generated": ["JWT_ACCESS_TOKEN_SECRET", "JWT_REFRESH_TOKEN_SECRET"]
+        }
+    },
+    {
+        "repo": "StreamGive/streamgive-backend",
+        "commit": "66c268fea90dd3a9dee37931d9c4c9f1eb2cbf59",
+        "services": ["postgres"],
+        "blocked": [],
+        "start": "node dist/index.js",
+        "health": "/health"
+    },
+    {
+        "repo": "thejacedev/McHeads-API",
+        "commit": "a163be06c6614b5d39c740d6024e0b2db7937790",
+        "services": ["postgres"],
+        "blocked": [],
+        "start": "node server.js",
+        "health": "/health"
+    },
+    {
+        "repo": "thisisdkyadav/hostel-management-system-backend",
+        "commit": "a0cf138a3b357bff566941ff1327b57b4c117047",
+        "services": ["mongodb", "redis"],
+        "blocked": [],
+        "start": "node src/server.js",
+        "health": "unknown"
+    },
+    {
+        "repo": "ub-victor/Store-API",
+        "commit": "6cdc55401fe33757349d465acbfe4c5bfcea386a",
+        "services": ["mongodb"],
+        "blocked": [],
+        "start": null,
+        "health": null
+    },
+    {
+        "repo": "UltiRequiem/nodejs-expressjs-api-rest-platzi",
+        "commit": "acb9c64d078ea3b890351a1b26d3221704250cf9",
+        "services": ["postgres"],
+        "blocked": [],
+        "start": "node src/index.js",
+        "health": null
+    },
+    {
+        "repo": "WASTEFI-AFRICA/wastefi-backend",
+        "commit": "81d803807a6c702ce16c2fe51ac7aac65b94d552",
+        "services": ["postgres", "redis"],
+        "blocked": [],
+        "start": "node dist/server.js",
+        "health": "/health"
+    },
+    {
+        "repo": "xmtplabs/convos-backend",
+        "commit": "10526b9c594e4a03cbef9437ff08cd33c1157b50",
+        "services": ["postgres"],
+        "blocked": "unknown",
+        "start": "node --enable-source-maps --env-file-if-exists=.env --import @opentelemetry/instrumentation/hook.mjs --import ./dist/instrumentation.js dist/index.js",
+        "health": "unknown"
+    },
+    {
+        "repo": "yigitesmen/dropline-api",
+        "commit": "2d2b09201a7eb1359edd4a3ae6b18747c45e5c00",
+        "services": ["mysql"],
+        "blocked": [],
+        "start": "node dist/server.js",
+        "health": "/health",
+        "env": {
+            "required": ["JWT_EXPIRES_IN"],
+            "optional": [],
+            "generated": ["JWT_SECRET"]
+        }
+    },
+    {
+        "repo": "Zephyrex21/express-mongoose-starter",
+        "commit": "1addd592717019a52e7fc43b4c5e9299e679de25",
+        "services": ["mongodb"],
+        "blocked": [],
+        "start": "node server.js",
+        "health": null
+    }
+]

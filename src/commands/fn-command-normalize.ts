@@ -1,53 +1,41 @@
-import path from 'node:path';
 import * as p from '@clack/prompts';
 import { Command } from 'commander';
+import path from 'node:path';
 import pc from 'picocolors';
 import { runAgent } from '../agent/index.js';
 import { detectAvailableProviders } from '../agent/providers/index.js';
-import { runAnalyzers } from '../analyzers/index.js';
-import type { AnalyzerResult } from '../types/fn-type-analyzer.js';
 import type { ProviderName } from '../types/fn-type-provider.js';
+import type { ScanResult } from '../types/fn-type-scan.js';
 import { showBanner } from '../ui/fn-ui-banner.js';
 import { showResults } from '../ui/fn-ui-results.js';
-import { errorMessage } from '../utils/fn-util-error.js';
+import { exitWithError } from '../utils/fn-util-error.js';
 import { IDE_CONFIG, IDE_TARGETS, setupIDE } from '../utils/fn-util-ide-setup.js';
 import { isInteractive } from '../utils/fn-util-terminal.js';
-import { watchProject } from './fn-command-watch.js';
+import { scanOrExit } from './fn-command-scan.js';
 
 interface NormalizeOptions {
     model?: ProviderName;
-    skipAgent?: boolean;
-    watch?: boolean;
 }
 
 export const normalizeCommand = new Command('normalize')
-    .description('Analyze and normalize your codebase for FlareNet deployment')
+    .description('Fix a project with an AI agent so that it follows the FlareNet standard')
     .argument('[path]', 'Path to your project (defaults to current directory)', '.')
     .option('--model <model>', 'AI model to use: claude, gemini, openai')
-    .option('--skip-agent', 'Only analyze, without the AI agent')
-    .option('--watch', 'Re-analyze on file changes (use with IDE AI making edits)')
     .action(runNormalize);
 
 async function runNormalize(projectPath: string, options: NormalizeOptions): Promise<void> {
     const resolvedPath = path.resolve(projectPath);
 
     showBanner();
-    p.intro(pc.dim(`Analyzing ${pc.cyan(resolvedPath)}`));
-
-    const result = await analyze(resolvedPath);
+    const result = await scanOrExit(resolvedPath);
     showResults(result);
 
     if (result.issues.length === 0) {
-        p.outro(pc.green('The project is ready for FlareNet.'));
+        p.outro(pc.green('Nothing to fix.'));
         return;
     }
-    if (options.watch) {
-        if (!options.skipAgent) p.log.warn('Watch mode does not run the agent.');
-        await watchProject(resolvedPath);
-        return;
-    }
-    if (options.skipAgent) {
-        p.outro(pc.dim('Analysis complete. Run without --skip-agent to fix issues.'));
+    if (result.unsupported.length > 0) {
+        p.outro(pc.red('The agent cannot fix this, because FlareNet does not host it yet.'));
         return;
     }
 
@@ -64,26 +52,18 @@ async function runNormalize(projectPath: string, options: NormalizeOptions): Pro
     }
 
     if (isInteractive()) await offerIdeSetup(resolvedPath);
-    p.outro('The agent finished. Run with --skip-agent to check the result.');
-}
-
-async function analyze(projectPath: string): Promise<AnalyzerResult> {
-    try {
-        return await runAnalyzers(projectPath);
-    } catch (error) {
-        return exitWithError(`Failed to analyze: ${errorMessage(error)}`);
-    }
+    p.outro('The agent finished. Run "flarenet scan" to check the result.');
 }
 
 async function fixIssues(
     projectPath: string,
-    result: AnalyzerResult,
+    result: ScanResult,
     providerName: ProviderName,
 ): Promise<boolean> {
     try {
         return await runAgent(projectPath, result, providerName);
     } catch (error) {
-        return exitWithError(`Agent failed: ${errorMessage(error)}`);
+        return exitWithError('Agent failed', error);
     }
 }
 
@@ -94,8 +74,8 @@ async function chooseProvider(): Promise<ProviderName | null> {
 
     if (!first) {
         return exitWithError(
-            'No AI provider API key found.\n' +
-                'Set one of: ANTHROPIC_API_KEY, GEMINI_API_KEY, OPENAI_API_KEY',
+            'No API key found',
+            'Set ANTHROPIC_API_KEY, GEMINI_API_KEY or OPENAI_API_KEY.',
         );
     }
     if (available.length === 1 || !isInteractive()) {
@@ -126,9 +106,4 @@ async function offerIdeSetup(projectPath: string): Promise<void> {
         await setupIDE(projectPath, ide);
         p.log.success(`${IDE_CONFIG[ide].label}: ${IDE_CONFIG[ide].file}`);
     }
-}
-
-function exitWithError(message: string): never {
-    p.log.error(message);
-    process.exit(1);
 }

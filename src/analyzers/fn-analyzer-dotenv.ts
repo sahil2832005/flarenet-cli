@@ -1,42 +1,135 @@
-import path from 'node:path';
-import type { CheckResult, Issue } from '../types/fn-type-analyzer.js';
-import { failed, passed } from '../utils/fn-util-check-result.js';
-import { listFiles, readFiles } from '../utils/fn-util-files.js';
+import type { Project, SourceFile } from '../types/fn-type-project.js';
+import type { CheckResult, Issue, ProjectFacts } from '../types/fn-type-scan.js';
+import type { Node } from '../utils/fn-util-ast.js';
+import { descendants, importsModule, lineOf, nameOf } from '../utils/fn-util-ast.js';
+import { checkResult } from '../utils/fn-util-check-result.js';
+import { hasDependency } from '../utils/fn-util-project.js';
 
-// Keep in sync with envValuePattern in the backend's validators.go.
-const ENV_VALUE = /^[A-Z_]+=.{3,}/;
-const TEMPLATE_FILES = new Set(['.env.example', '.env.sample', '.env.template']);
+const ENV_FILE = /(^|\/)\.env(\.[\w-]+)*$/;
+const SETTINGS_FILE = /^(src\/)?config\/(default|production)\.(json|ya?ml|[cm]?js|ts)$/;
+const CUSTOM_VARIABLES = /^(src\/)?config\/custom-environment-variables\.(json|ya?ml)$/;
+const TEMPLATE_FILE = /\.(example|sample|template|dist|test|testing|ci)$/;
+const SECRET_LINE =
+    /^\s*\w*(SECRET|PASSWORD|TOKEN|PRIVATE_KEY|API_KEY|ACCESS_KEY)\w*[ \t]*=[ \t]*\S{6,}/m;
 
-/** Finds .env files that contain real values. */
-export async function checkDotenv(projectPath: string): Promise<CheckResult> {
-    const paths = await listFiles(projectPath, '**/.env*', { dot: true });
-    const envPaths = paths.filter((filePath) => !TEMPLATE_FILES.has(path.basename(filePath)));
-    const files = await readFiles(projectPath, envPaths);
-    const issues = files
-        .filter((file) => hasRealValue(file.content))
-        .map((file) => committedEnvIssue(file.path));
-
-    return issues.length > 0
-        ? failed(...issues)
-        : passed('No committed .env files with real values');
+/** Rules 5 and 6: settings come from the environment, not from a committed .env file. */
+export function checkDotenv({ project }: ProjectFacts): CheckResult {
+    const issues = [
+        ...findCommittedSecrets(project.configs),
+        ...project.sources.filter((source) => importsModule(source, 'dotenv')).flatMap(findThrows),
+        ...findRequiredEnvFile(project.pkg.scripts?.start),
+        ...findMissingConfigFiles(project),
+    ];
+    return checkResult(issues, 'App starts without a .env file');
 }
 
-function hasRealValue(content: string): boolean {
-    return content.split('\n').some((line) => ENV_VALUE.test(line.trim()));
+function findCommittedSecrets(configs: Map<string, string>): Issue[] {
+    return [...configs]
+        .filter(([file]) => ENV_FILE.test(file) && !TEMPLATE_FILE.test(file))
+        .filter(([, content]) => SECRET_LINE.test(content))
+        .map(([file]) => ({
+            id: `committed-env-${file}`,
+            rule: 5,
+            severity: 'critical',
+            title: 'Secrets in a .env file that git does not ignore',
+            file,
+            current: 'The file is part of the repository',
+            required: 'Only a template without values, such as .env.example',
+            fix: `Add "${file}" to .gitignore and remove it from git. Replace the secrets in it.`,
+        }));
 }
 
-function committedEnvIssue(filePath: string): Issue {
-    return {
-        id: `committed-dotenv-${filePath}`,
-        severity: 'critical',
-        title: `Committed .env file with real values: ${filePath}`,
-        file: filePath,
-        current: `${filePath} contains real secret values and will be uploaded with your code`,
-        required:
-            `${filePath} must be in .gitignore. ` + 'Commit only .env.example, with empty values.',
-        fix:
-            `Add "${filePath}" to .gitignore, ` +
-            `create a "${path.basename(filePath)}.example" with empty values, ` +
-            'and remove real values from the committed file',
-    };
+// Covers: const result = dotenv.config(); if (result.error) throw result.error;
+function findThrows(source: SourceFile): Issue[] {
+    const results: string[] = [];
+    const issues: Issue[] = [];
+
+    for (const node of source.nodes) {
+        if (node.type === 'VariableDeclarator' && node.init?.type === 'CallExpression') {
+            if (/(^|\.)config$/.test(nameOf(node.init.callee))) results.push(nameOf(node.id));
+        }
+        if (node.type !== 'IfStatement' || !stopsApp(node.consequent)) continue;
+        if (
+            !results.some((name) =>
+                contains(node.test, (child) => nameOf(child) === `${name}.error`),
+            )
+        ) {
+            continue;
+        }
+        issues.push({
+            id: `required-env-file-${source.path}`,
+            rule: 6,
+            severity: 'critical',
+            title: 'App stops when there is no .env file',
+            file: source.path,
+            line: lineOf(node),
+            current: 'The code throws when dotenv finds no file',
+            required: 'The app starts with variables from the environment only',
+            fix: 'Remove the check for the dotenv error.',
+        });
+    }
+    return issues;
+}
+
+function stopsApp(body: Node): boolean {
+    return contains(
+        body,
+        (node) =>
+            node.type === 'ThrowStatement' ||
+            (node.type === 'CallExpression' && nameOf(node.callee) === 'process.exit'),
+    );
+}
+
+function contains(root: Node, matches: (node: Node) => boolean): boolean {
+    for (const node of descendants(root)) {
+        if (matches(node)) return true;
+    }
+    return false;
+}
+
+// The config package needs a settings file. A template that people copy by hand is not one.
+function findMissingConfigFiles(project: Project): Issue[] {
+    // Without the package, an import of config/... is a folder of the app itself.
+    const user = hasDependency(project, 'config')
+        ? project.sources.find((source) => importsModule(source, 'config'))
+        : undefined;
+    if (!user) return [];
+
+    const hasSettings = project.files.some((file) => SETTINGS_FILE.test(file));
+    const hasVariables = project.files.some((file) => CUSTOM_VARIABLES.test(file));
+    if (hasSettings || hasVariables) return [];
+
+    const templates = project.files.filter((file) => /^(src\/)?config\/.+\.template$/.test(file));
+    return [
+        {
+            id: 'missing-config-file',
+            rule: 6,
+            severity: 'critical',
+            title: 'App needs a settings file that is not in the repository',
+            file: templates[0] ?? user.path,
+            current:
+                templates.length > 0 ? `Only ${templates.join(', ')}` : 'No config/default.json',
+            required: 'Settings from environment variables',
+            fix:
+                'Add config/custom-environment-variables.json that maps each setting to a ' +
+                'variable, and config/default.json with the values that are not secret.',
+        },
+    ];
+}
+
+// Node stops when the file of --env-file is missing.
+function findRequiredEnvFile(start = ''): Issue[] {
+    if (!/--env-file[= ]/.test(start)) return [];
+    return [
+        {
+            id: 'required-env-file-start',
+            rule: 6,
+            severity: 'critical',
+            title: 'Start script needs a .env file',
+            file: 'package.json',
+            current: `"start": "${start}"`,
+            required: 'A start script without --env-file',
+            fix: 'Remove --env-file from the start script. Use it only in the dev script.',
+        },
+    ];
 }

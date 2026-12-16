@@ -1,11 +1,9 @@
-import type { CheckResult, Issue } from '../types/fn-type-analyzer.js';
+import type { CheckResult, Issue } from '../types/fn-type-scan.js';
 
-/** Builds the result of a check that found no issues. */
-export function passed(message: string): CheckResult {
-    return { issues: [], passed: [message] };
+/** Returns the issues of a check, or the message when there are none. */
+export function checkResult(issues: Issue[], passedMessage: string): CheckResult {
+    return issues.length > 0 ? { issues, passed: [] } : { issues: [], passed: [passedMessage] };
 }
 
-/** Builds the result of a check that found issues. */
-export function failed(...issues: Issue[]): CheckResult {
-    return { issues, passed: [] };
-}
+/** Result of a check that does not apply to the project. */
+export const NOT_APPLICABLE: CheckResult = { issues: [], passed: [] };

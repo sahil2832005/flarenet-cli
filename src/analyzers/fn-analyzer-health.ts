@@ -1,46 +1,23 @@
-import path from 'node:path';
-import fs from 'fs-extra';
-import type { CheckResult } from '../types/fn-type-analyzer.js';
-import { failed, passed } from '../utils/fn-util-check-result.js';
-import { listFiles, readFiles, SOURCE_FILES } from '../utils/fn-util-files.js';
+import { DEFAULT_HEALTH_PATH } from '../detectors/fn-detector-health.js';
+import type { CheckResult, ProjectFacts } from '../types/fn-type-scan.js';
+import { checkResult } from '../utils/fn-util-check-result.js';
 
-const HEALTH_ROUTE = /['"`]\/(?:health|ping|status|healthz|_health)['"`]/;
-
-const SERVER_FILES = [
-    'server.js',
-    'server.ts',
-    'app.js',
-    'app.ts',
-    'index.js',
-    'index.ts',
-    'src/server.ts',
-    'src/app.ts',
-    'src/index.ts',
-];
-
-/** Checks that the source contains a health route. */
-export async function checkHealth(projectPath: string): Promise<CheckResult> {
-    const files = await readFiles(projectPath, await listFiles(projectPath, SOURCE_FILES));
-    if (files.some((file) => HEALTH_ROUTE.test(file.content))) {
-        return passed('Health endpoint found');
-    }
-
-    return failed({
-        id: 'missing-health-endpoint',
-        severity: 'warning',
-        title: 'No health endpoint found',
-        file: await findServerFile(projectPath),
-        current: 'No GET /health, /ping, or /status route',
-        required: 'GET /health returns { status: "ok" }',
-        fix:
-            'Add a health check route:\n' +
-            "  app.get('/health', (req, res) => res.json({ status: 'ok' }))",
-    });
-}
-
-async function findServerFile(projectPath: string): Promise<string> {
-    for (const file of SERVER_FILES) {
-        if (await fs.pathExists(path.join(projectPath, file))) return file;
-    }
-    return 'server.js';
+/** Rule 4: the app has a health route. */
+export function checkHealth({ health, servers }: ProjectFacts): CheckResult {
+    if (health) return checkResult([], `Health route: ${health}`);
+    return checkResult(
+        [
+            {
+                id: 'missing-health-route',
+                rule: 4,
+                severity: 'critical',
+                title: 'No health route',
+                file: servers[0]?.file ?? 'package.json',
+                current: 'No route such as /health, /healthz, /ping or /status',
+                required: `GET ${DEFAULT_HEALTH_PATH} returns 200 without a login`,
+                fix: `Add GET ${DEFAULT_HEALTH_PATH} before any auth middleware. Return { status: 'ok' }.`,
+            },
+        ],
+        '',
+    );
 }
