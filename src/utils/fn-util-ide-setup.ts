@@ -1,5 +1,5 @@
-import path from 'node:path';
 import fs from 'fs-extra';
+import path from 'node:path';
 
 export type IDETarget = 'cursor' | 'claude' | 'copilot' | 'windsurf';
 
@@ -24,9 +24,11 @@ This project is deployed on FlareNet. Always maintain these rules:
 - A health endpoint MUST exist at \`/health\`, \`/ping\`, or \`/status\`
 - Secrets and API keys MUST use environment variables, never source files
 - A lockfile (\`package-lock.json\`, \`yarn.lock\`, or \`pnpm-lock.yaml\`) MUST be committed
-- Node version MUST be specified in \`engines.node\` or \`.nvmrc\`
+- The server MUST finish open requests and exit on \`SIGTERM\`
+- Databases and Redis MUST be read from one URL variable, such as \`DATABASE_URL\`
+- Sessions, uploads and scheduled jobs MUST NOT depend on a single server
 
-Run \`npx flarenet-cli normalize\` at any time to re-check compliance.
+Run \`npx flarenet-cli scan\` at any time to check the project.
 `.trim();
 
 const CURSOR_RULE = `---

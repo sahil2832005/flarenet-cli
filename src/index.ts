@@ -1,2 +1,2 @@
-export { runAnalyzers } from './analyzers/index.js';
-export type { AnalyzerResult, Issue, IssueSeverity } from './types/fn-type-analyzer.js';
+export { scanProject } from './scanner/index.js';
+export type { FlarenetConfig, Issue, Question, ScanResult } from './types/fn-type-scan.js';

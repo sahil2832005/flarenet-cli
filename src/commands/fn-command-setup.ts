@@ -1,6 +1,6 @@
-import path from 'node:path';
 import * as p from '@clack/prompts';
 import { Command } from 'commander';
+import path from 'node:path';
 import pc from 'picocolors';
 import { showBanner } from '../ui/fn-ui-banner.js';
 import { errorMessage } from '../utils/fn-util-error.js';
