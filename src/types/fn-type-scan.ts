@@ -62,7 +62,12 @@ export interface Question {
     field: string;
     message: string;
     options: string[];
+    /** File that shows a service, by the option that adds the service. */
+    evidence?: Record<string, string>;
 }
+
+/** Answers of the user, by question field. Lists hold variable names. */
+export type Answers = Record<string, string | string[]>;
 
 export interface Detection<T> {
     value: T;
@@ -106,6 +111,8 @@ export interface FlarenetConfig {
     health: string;
     needs: Partial<Record<ServiceType, { env: string; evidence: string }>>;
     env: Record<string, { from: 'generated' | 'user'; optional?: true }>;
+    /** Answers that decided parts of this file, so that a new scan gives the same result. */
+    answers?: Answers;
 }
 
 export interface ScanResult extends CheckResult {

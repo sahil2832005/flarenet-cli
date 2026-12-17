@@ -3,6 +3,7 @@ import fs from 'fs-extra';
 import path from 'node:path';
 import type { ToolCall, ToolDefinition, ToolResult } from '../types/fn-type-provider.js';
 import { errorMessage } from '../utils/fn-util-error.js';
+import { FLARENET_FILE } from '../utils/fn-util-flarenet-file.js';
 
 const COMMAND_TIMEOUT_MS = 90_000;
 const RETRY_DELAY_MS = 1_000;
@@ -118,6 +119,10 @@ async function writeFile(
 ): Promise<ToolResult> {
     if (content === undefined) {
         return { success: false, output: 'write_file: content is required' };
+    }
+    const target = path.relative(path.resolve(projectRoot), resolveInside(projectRoot, filePath));
+    if (target.toLowerCase() === FLARENET_FILE) {
+        return { success: false, output: `${FLARENET_FILE} is written by the CLI after the scan` };
     }
 
     await fs.outputFile(resolveInside(projectRoot, filePath), content, 'utf-8');

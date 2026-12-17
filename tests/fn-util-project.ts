@@ -3,7 +3,7 @@ import path from 'node:path';
 import fs from 'fs-extra';
 import { onTestFinished } from 'vitest';
 import { scanProject } from '../src/scanner/index.js';
-import type { ScanResult } from '../src/types/fn-type-scan.js';
+import type { Answers, ScanResult } from '../src/types/fn-type-scan.js';
 
 type Files = Record<string, string | null>;
 
@@ -36,14 +36,14 @@ export async function createProject(files: Files = {}): Promise<string> {
 }
 
 /** Scans a project that follows every rule, with some files changed. Null removes a file. */
-export async function scanWith(files: Files = {}): Promise<ScanResult> {
+export async function scanWith(files: Files = {}, answers?: Answers): Promise<ScanResult> {
     const projectPath = await createProject({
         'package.json': JSON.stringify(READY_PACKAGE),
         'package-lock.json': '{}',
         'index.js': SERVER + importAll(Object.keys(files)),
         ...files,
     });
-    return scanProject(projectPath);
+    return scanProject(projectPath, answers);
 }
 
 function importAll(files: string[]): string {

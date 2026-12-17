@@ -181,6 +181,7 @@ export function detectServices(project: Project, envReads: EnvRead[]): Detection
             field: `needs.${type}`,
             message: `Only a side script uses ${type} (${file}). Does the app need it?`,
             options: ['yes', 'no'],
+            evidence: { yes: file },
         });
     }
     const services = [...evidence].map(([type, file]): Service => {
@@ -230,6 +231,7 @@ function findSharedDatabase(services: Service[]): Question | null {
         field: 'needs',
         message: `Several databases use ${names[0]}. Which one does the app use?`,
         options: databases.map(({ type }) => type),
+        evidence: Object.fromEntries(databases.map(({ type, evidence }) => [type, evidence])),
     };
 }
 
@@ -300,7 +302,8 @@ function findConnection(project: Project, drivers: string[]): SourceFile | undef
     return importers.find((source) => OPENS_CONNECTION.test(source.content)) ?? importers[0];
 }
 
-function findUrlNames(type: ServiceType, envReads: EnvRead[]): string[] {
+/** Lists the variables that look like the connection URL of a service. */
+export function findUrlNames(type: ServiceType, envReads: EnvRead[]): string[] {
     const names = envReads.map(({ name }) => name).filter((name) => URL_NAMES[type].test(name));
     const common = names.filter((name) => COMMON_URL_NAME.test(name));
     return [...new Set(common.length > 0 ? common : names)];
@@ -323,6 +326,9 @@ function findDatabaseChoice(
         field: 'needs',
         message: `${choice.name} selects the database. Which one does the app use?`,
         options,
+        evidence: Object.fromEntries(
+            options.map((type) => [type, evidence.get(type as ServiceType) ?? 'package.json']),
+        ),
     };
 }
 
@@ -341,6 +347,7 @@ function findUnusedDrivers(
                 field: `needs.${type}`,
                 message: `"${driver}" is installed, but no code uses it. Does the app need ${type}?`,
                 options: ['yes', 'no'],
+                evidence: { yes: 'package.json' },
             },
         ];
     });

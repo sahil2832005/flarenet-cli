@@ -100,6 +100,33 @@
                     }
                 }
             }
+        },
+        "answers": {
+            "description": "Answers of the user, by question field. A new scan uses them again.",
+            "type": "object",
+            "propertyNames": {
+                "type": "string",
+                "maxLength": 200,
+                "pattern": "^(runtime|health|needs|processes|env|external)(\\..+)?$"
+            },
+            "additionalProperties": {
+                "anyOf": [
+                    {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 500
+                    },
+                    {
+                        "description": "Variable names.",
+                        "type": "array",
+                        "maxItems": 200,
+                        "items": {
+                            "type": "string",
+                            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+                        }
+                    }
+                ]
+            }
         }
     },
     "if": {

@@ -34,6 +34,16 @@ describe('executeTool', () => {
         expect(await fs.pathExists(outside)).toBe(false);
     });
 
+    test('leaves flarenet.json to the CLI', async () => {
+        const root = await createProject();
+        const input = { path: './flarenet.json', content: '{}' };
+
+        const result = await executeTool({ name: 'write_file', input }, root);
+
+        expect(result.success).toBe(false);
+        expect(await fs.pathExists(path.join(root, 'flarenet.json'))).toBe(false);
+    });
+
     test.each(['rm -rf .', 'node -e "x()"', 'npm publish', 'curl example.com'])(
         'does not run "%s"',
         async (command) => {

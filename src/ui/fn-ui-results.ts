@@ -1,5 +1,5 @@
 import pc from 'picocolors';
-import type { Issue, ScanResult } from '../types/fn-type-scan.js';
+import type { FlarenetConfig, Issue, ScanResult } from '../types/fn-type-scan.js';
 
 const LABEL_WIDTH = 10;
 
@@ -28,7 +28,18 @@ export function showResults(result: ScanResult): void {
     console.log(`\n${summarize(result)}\n`);
 }
 
-function showNeeds({ config }: ScanResult): void {
+/** Prints what flarenet.json tells FlareNet to create and run. */
+export function showConfig(config: FlarenetConfig): void {
+    const { runtime, commands, health } = config;
+    console.log(pc.bold('\nflarenet.json'));
+    showLine(pc.cyan, 'node', `${runtime.node} (${runtime.packageManager})`);
+    for (const [name, command] of Object.entries(commands)) showLine(pc.cyan, name, command);
+    showLine(pc.cyan, 'health', health);
+    showNeeds({ config });
+    console.log();
+}
+
+function showNeeds({ config }: Pick<ScanResult, 'config'>): void {
     const services = Object.entries(config.needs).map(([type, need]) => `${type} (${need.env})`);
     const variables = Object.entries(config.env);
     const namesFrom = (source: 'generated' | 'user') =>
