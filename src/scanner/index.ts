@@ -1,3 +1,4 @@
+import fs from 'fs-extra';
 import path from 'node:path';
 import { runAnalyzers } from '../analyzers/index.js';
 import { detectCommands, findProcessQuestions } from '../detectors/fn-detector-commands.js';
@@ -13,11 +14,16 @@ import {
     findExternalServices,
     findUnsupported,
 } from '../detectors/fn-detector-support.js';
-import type { FlarenetConfig, ProjectFacts, ScanResult } from '../types/fn-type-scan.js';
+import type { Answers, FlarenetConfig, ProjectFacts, ScanResult } from '../types/fn-type-scan.js';
+import { FLARENET_FILE } from '../utils/fn-util-flarenet-file.js';
+import { applyAnswers } from './fn-scanner-answers.js';
 import { loadProject } from './fn-scanner-project.js';
 
-/** Finds what a project needs, and checks it against the FlareNet standard. */
-export async function scanProject(projectPath: string): Promise<ScanResult> {
+/**
+ * Finds what a project needs, and checks it against the FlareNet standard.
+ * Uses the answers saved in flarenet.json, unless other answers are given.
+ */
+export async function scanProject(projectPath: string, answers?: Answers): Promise<ScanResult> {
     const project = await loadProject(projectPath);
     const envReads = findEnvReads(project);
     const runtime = detectRuntime(project);
@@ -28,7 +34,7 @@ export async function scanProject(projectPath: string): Promise<ScanResult> {
     const servers = findServers(project);
 
     const commands = detectCommands(project, services.value);
-    const facts: ProjectFacts = {
+    const found: ProjectFacts = {
         project,
         framework,
         envReads,
@@ -45,14 +51,36 @@ export async function scanProject(projectPath: string): Promise<ScanResult> {
         ],
     };
 
+    const scan = applyAnswers(found, env.value, answers ?? (await readSavedAnswers(projectPath)));
+    const { facts } = scan;
+    const config = buildConfig(facts, scan.env);
+    if (Object.keys(scan.answers).length > 0) config.answers = scan.answers;
+
     return {
         ...runAnalyzers(facts),
         projectName: project.pkg.name ?? path.basename(projectPath),
         framework,
-        config: buildConfig(facts, env.value),
+        config,
         questions: facts.questions,
-        unsupported: findUnsupported(facts),
+        // A question about a choice of database means SQLite is not the only option.
+        unsupported: [
+            ...new Set([
+                ...findUnsupported({ ...facts, questions: found.questions }),
+                ...scan.blocked,
+            ]),
+        ],
     };
+}
+
+// A missing or broken file has no answers. The CLI writes it again from the scan.
+async function readSavedAnswers(projectPath: string): Promise<Answers> {
+    try {
+        const saved = await fs.readJson(path.join(projectPath, FLARENET_FILE));
+        const answers: unknown = saved?.answers;
+        return answers && typeof answers === 'object' ? (answers as Answers) : {};
+    } catch {
+        return {};
+    }
 }
 
 // Fills gaps with the values that the fixes of the open issues lead to.

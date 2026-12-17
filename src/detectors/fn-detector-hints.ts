@@ -4,7 +4,7 @@ import { findImporter } from '../utils/fn-util-project.js';
 import { findTemplateValues } from './fn-detector-env-reads.js';
 import { isKnownDriver } from './fn-detector-services.js';
 
-type Hint = { type: ServiceType; reason: string };
+type Hint = { type: ServiceType; reason: string; file: string };
 
 // Package names that suggest a driver, for drivers that are not on our lists.
 const DRIVER_NAMES: Record<ServiceType, RegExp> = {
@@ -67,15 +67,16 @@ export function findServiceHints(
         ...findTemplateUrls(project, envReads, services),
         ...findComposeServices(project, envReads),
     ];
-    const byType = new Map<ServiceType, string>();
-    for (const { type, reason } of hints) {
-        if (!covered.has(type) && !byType.has(type)) byType.set(type, reason);
+    const byType = new Map<ServiceType, Hint>();
+    for (const hint of hints) {
+        if (!covered.has(hint.type) && !byType.has(hint.type)) byType.set(hint.type, hint);
     }
 
-    return [...byType].map(([type, reason]) => ({
+    return [...byType].map(([type, { reason, file }]) => ({
         field: `needs.${type}`,
         message: `${reason}, but no known ${type} driver is used. Does the app need ${type}?`,
         options: ['yes', 'no'],
+        evidence: { yes: file },
     }));
 }
 
@@ -89,7 +90,7 @@ function findUnknownDrivers(project: Project): Hint[] {
         );
         const importer = type && findImporter(project, name);
         if (!type || !importer) return [];
-        return [{ type, reason: `${importer.path} imports "${name}"` }];
+        return [{ type, reason: `${importer.path} imports "${name}"`, file: importer.path }];
     });
 }
 
@@ -102,7 +103,7 @@ function findTemplateUrls(project: Project, envReads: EnvRead[], services: Servi
         const scheme = /^([\w+]+):\/\//.exec(value)?.[1]?.toLowerCase() ?? '';
         const type = URL_SCHEMES[scheme];
         if (!type || !read.has(name) || used.has(name)) return [];
-        return [{ type, reason: `${file} sets ${name} to a ${type} URL` }];
+        return [{ type, reason: `${file} sets ${name} to a ${type} URL`, file }];
     });
 }
 
@@ -123,6 +124,6 @@ function findComposeServices(project: Project, envReads: EnvRead[]): Hint[] {
             DRIVER_NAMES[type].test(name),
         );
         if (!connects || !hasPackage) return [];
-        return [{ type, reason: `${file} runs ${image} and the code reads its URL` }];
+        return [{ type, reason: `${file} runs ${image} and the code reads its URL`, file }];
     });
 }

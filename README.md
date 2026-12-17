@@ -82,15 +82,28 @@ The exit code is 1 when the app has critical issues or unsupported parts.
 
 ### normalize
 
-Fixes the issues of a project with an AI agent.
+Fixes the issues of a project with an AI agent, asks what the code does not answer, and writes `flarenet.json`.
 
 ```bash
 flarenet normalize [path]
 ```
 
+1. Scans the project.
+2. The agent fixes the issues. The CLI scans again.
+3. Asks the open questions, such as which database the app uses, then scans again with the answers.
+4. The agent fixes what the answers show, such as a URL variable to rename. The CLI scans again.
+5. Shows what `flarenet.json` contains and asks before it writes the file.
+
+The file is written only when the project has no critical issues, open questions or unsupported parts. Scaling issues do not stop it. Commit the file and push: FlareNet stops a repository without it.
+
+The answers are saved in `flarenet.json`, so the next run does not ask again. Do not edit the file by hand, because the next run writes it again from the code. The agent cannot write it either.
+
+Without a terminal, such as in CI, the CLI cannot ask. It uses the saved answers, and writes the file only with `--yes`. The exit code is 1 when the file is not written.
+
 | Option | Description |
 |---|---|
 | `--model <name>` | Provider to use: `claude`, `gemini`, or `openai` |
+| `-y, --yes` | Write `flarenet.json` without asking |
 
 Before you run it:
 

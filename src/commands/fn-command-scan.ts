@@ -1,7 +1,7 @@
 import { Command } from 'commander';
 import path from 'node:path';
 import { scanProject } from '../scanner/index.js';
-import type { ScanResult } from '../types/fn-type-scan.js';
+import type { Answers, ScanResult } from '../types/fn-type-scan.js';
 import { showBanner } from '../ui/fn-ui-banner.js';
 import { showResults } from '../ui/fn-ui-results.js';
 import { exitWithError } from '../utils/fn-util-error.js';
@@ -20,9 +20,9 @@ export const scanCommand = new Command('scan')
     .action(runScan);
 
 /** Scans a project. Ends the process with an error when the scan fails. */
-export async function scanOrExit(projectPath: string): Promise<ScanResult> {
+export async function scanOrExit(projectPath: string, answers?: Answers): Promise<ScanResult> {
     try {
-        return await scanProject(projectPath);
+        return await scanProject(projectPath, answers);
     } catch (error) {
         return exitWithError('Scan failed', error);
     }

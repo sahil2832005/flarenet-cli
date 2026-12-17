@@ -38,8 +38,7 @@ export function detectEnv(
     dynamicReads: DynamicEnvRead[] = [],
 ): Detection<EnvConfig> {
     const serviceNames = new Set(services.map(({ env }) => env));
-    const isHandled = (name: string) =>
-        PLATFORM_NAMES.test(name) || serviceNames.has(name) || CONNECTION_PARTS.test(name);
+    const isHandled = (name: string) => isPlatformName(name) || serviceNames.has(name);
 
     const env: EnvConfig = {};
     for (const name of [...new Set(envReads.map((read) => read.name))].sort()) {
@@ -67,6 +66,11 @@ export function detectEnv(
         });
     }
     return { value: env, questions };
+}
+
+/** Returns true for a variable that FlareNet or the system sets, such as PORT or DB_HOST. */
+export function isPlatformName(name: string): boolean {
+    return PLATFORM_NAMES.test(name) || CONNECTION_PARTS.test(name);
 }
 
 /** Returns true for a secret that only the app itself uses, such as JWT_SECRET. */
