@@ -70,10 +70,13 @@ git diff
 
 To take back the last run, use `flarenet undo`.
 
+`flarenet` without a command opens the start screen. It shows the state of the current folder and a menu of all commands. Choose with the arrow keys and Enter.
+
 ## Commands
 
 | Command | Action |
 |---|---|
+| `flarenet` | Open the start screen with the menu |
 | `flarenet scan [path]` | Check a project without changing it |
 | `flarenet normalize [path]` | Fix a project with Claude Code and write `flarenet.json` |
 | `flarenet undo [path]` | Put back the files that the last `normalize` run changed |
@@ -88,24 +91,38 @@ To take back the last run, use `flarenet undo`.
 | `--watch` | `scan` | Scan again on every file change |
 | `-y`, `--yes` | `normalize` | Edit files and write `flarenet.json` without asking |
 | `-y`, `--yes` | `undo` | Undo without asking, also over files that you changed after the run |
+| `-h`, `--help` | All | Show the help with examples |
+| `-v`, `--version` | `flarenet` | Print the version |
+| `--no-color` | All | Print without colors |
+
+The CLI also prints without colors when `NO_COLOR` is set, and when the output goes to a file or a pipe.
 
 ### scan
 
 ```
-Project: my-api (Express)
+FlareNet CLI v0.1.0  scan
+
+Project
+  name       my-api
+  framework  Express
 
 Needs
-  services  postgres (DATABASE_URL), redis (REDIS_URL)
-  generated JWT_SECRET
-  from you  STRIPE_SECRET_KEY, LOG_LEVEL (optional)
+  services   postgres (DATABASE_URL), redis (REDIS_URL)
+  generated  JWT_SECRET
+  from you   STRIPE_SECRET_KEY
+  optional   LOG_LEVEL
 
 Rules
-  pass      Lockfile found (npm)
-  pass      Health route: /health
-  critical  Rule 7: App does not handle SIGTERM (src/server.js)
-  scaling   Rule 12: Sessions are stored in memory (src/app.js:14)
+  pass       Lockfile found (npm)
+  pass       Health route: /health
+  critical   Rule 3: Server only accepts local connections
+             src/server.js:17
+             Fix: Set the host to '0.0.0.0', also as the default of a host variable.
 
-Fix 1 critical issue.
+  Result     2 passed, 1 critical
+  Status     Fix 1 critical issue.
+  Next       flarenet normalize
+             Fixes the issues with Claude Code, then writes flarenet.json.
 ```
 
 | Label | Meaning |
@@ -300,7 +317,8 @@ Lowercase. Hyphens only. The type matches the commit type.
 - Named exports only. Tool config files are the exception.
 - Throw `Error` objects: `throw new Error('message')`.
 - Read project files through `fn-util-safe-file.ts`, which does not follow links out of the project.
-- Plain ASCII text in code and output. No icons or emoji.
+- Plain ASCII text in code and output. No icons or emoji. Only the logo and the lines draw with block characters.
+- Print through `src/ui/`, and take colors from `fn-util-terminal.ts`. A color never carries a meaning without a word.
 - No unused variables. Delete them.
 - Line length: 100 characters.
 - Indent: 4 spaces.

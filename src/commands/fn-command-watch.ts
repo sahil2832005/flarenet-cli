@@ -1,7 +1,8 @@
 import fs from 'node:fs';
-import pc from 'picocolors';
 import { scanProject } from '../scanner/index.js';
+import { showBanner } from '../ui/fn-ui-banner.js';
 import { showResults } from '../ui/fn-ui-results.js';
+import { pc } from '../utils/fn-util-terminal.js';
 
 const DEBOUNCE_MS = 400;
 const CLEAR_TERMINAL = '\x1Bc';
@@ -18,8 +19,9 @@ export async function watchProject(projectPath: string): Promise<void> {
         try {
             const result = await scanProject(projectPath);
             process.stdout.write(CLEAR_TERMINAL);
-            console.log(`${pc.cyan('Watch mode')} ${pc.dim('(Ctrl+C to exit)')}`);
+            showBanner('scan');
             showResults(result);
+            console.log(`\n${pc.dim('Watching for changes. Press Ctrl+C to stop.')}`);
         } catch {
             // A file can be unreadable while the editor saves it. The next change retries.
         } finally {

@@ -1,4 +1,4 @@
-import pc from 'picocolors';
+import { pc } from './fn-util-terminal.js';
 import { plainText } from './fn-util-text.js';
 
 /** Returns the message of any thrown value. */

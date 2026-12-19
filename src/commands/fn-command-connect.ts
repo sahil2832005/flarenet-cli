@@ -1,6 +1,5 @@
 import * as p from '@clack/prompts';
 import { Command } from 'commander';
-import pc from 'picocolors';
 import {
     accountOf,
     checkClaudeCode,
@@ -8,15 +7,15 @@ import {
     MIN_CLAUDE_CODE,
 } from '../agent/fn-agent-claude-code.js';
 import { showBanner } from '../ui/fn-ui-banner.js';
+import { pc } from '../utils/fn-util-terminal.js';
 
 export const connectCommand = new Command('connect')
-    .description('Check that Claude Code is ready for normalize')
+    .description('Check that Claude Code is installed and signed in')
     .action(runConnect);
 
 // Only checks. The user installs Claude Code and signs in to it outside the CLI.
 async function runConnect(): Promise<void> {
-    showBanner();
-    p.intro(pc.dim('Claude Code for normalize'));
+    showBanner('connect');
 
     const status = await checkClaudeCode();
     if (status.loggedIn) {

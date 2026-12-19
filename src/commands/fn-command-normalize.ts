@@ -1,7 +1,6 @@
 import * as p from '@clack/prompts';
 import { Command } from 'commander';
 import path from 'node:path';
-import pc from 'picocolors';
 import {
     accountOf,
     checkClaudeCode,
@@ -18,6 +17,7 @@ import {
     displayInstallRisks,
 } from '../ui/fn-ui-agent-display.js';
 import { showBanner } from '../ui/fn-ui-banner.js';
+import { commandFor } from '../ui/fn-ui-layout.js';
 import { askAboutNotes, askQuestions } from '../ui/fn-ui-questions.js';
 import { showConfig, showResults } from '../ui/fn-ui-results.js';
 import { CLAUDE_FILE, writeClaudeRules } from '../utils/fn-util-claude-md.js';
@@ -33,7 +33,7 @@ import {
 } from '../utils/fn-util-flarenet-file.js';
 import { findLockfiles, keepManager, namedManager } from '../utils/fn-util-lockfiles.js';
 import { takeSnapshot, type Snapshot } from '../utils/fn-util-snapshot.js';
-import { isInteractive } from '../utils/fn-util-terminal.js';
+import { isInteractive, pc } from '../utils/fn-util-terminal.js';
 import { saveUndo, startUndo } from '../utils/fn-util-undo.js';
 import { scanOrExit } from './fn-command-scan.js';
 
@@ -73,7 +73,7 @@ export const normalizeCommand = new Command('normalize')
 async function runNormalize(projectPath: string, options: NormalizeOptions): Promise<void> {
     const session: Session = { projectPath: path.resolve(projectPath), options, agentRan: false };
 
-    showBanner();
+    showBanner('normalize');
     let first = await scanOrExit(session.projectPath);
     showResults(first);
     // Stops before the lockfile step, so a project that no fix can help stays as it was.
@@ -149,7 +149,7 @@ async function fixWithAgent(
     session.agentRan = true;
     displayChanges(run.changes, run.reverted);
     await saveUndo(session.baseline);
-    p.log.info(`Put back every file of this run with: ${undoCommandFor(session.projectPath)}`);
+    p.log.info(`Put back every file of this run with: ${commandFor('undo', session.projectPath)}`);
     displayInstallRisks(run);
     if (run.dependenciesChanged) {
         session.install = `${result.config.runtime.packageManager} install`;
@@ -316,15 +316,9 @@ async function fixIssues(
     } catch (error) {
         // A failed run can have changed files already, so undo must still know them.
         if (session.baseline) await saveUndo(session.baseline);
-        p.log.info(`Put back the files with: ${undoCommandFor(session.projectPath)}`);
+        p.log.info(`Put back the files with: ${commandFor('undo', session.projectPath)}`);
         return exitWithError('Claude Code failed', error);
     }
-}
-
-function undoCommandFor(projectPath: string): string {
-    const relative = path.relative(process.cwd(), projectPath);
-    if (!relative) return 'flarenet undo';
-    return `flarenet undo ${relative.includes(' ') ? `"${relative}"` : relative}`;
 }
 
 async function offerClaudeRules(projectPath: string): Promise<boolean> {

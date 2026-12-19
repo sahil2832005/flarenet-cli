@@ -1,9 +1,10 @@
 import * as p from '@clack/prompts';
-import pc from 'picocolors';
 import type { AgentStep } from '../types/fn-type-agent.js';
 import type { EnvUpdate } from '../utils/fn-util-env-files.js';
 import type { FileChange } from '../utils/fn-util-snapshot.js';
+import { pc } from '../utils/fn-util-terminal.js';
 import { plainText } from '../utils/fn-util-text.js';
+import { countOf, printHeading } from './fn-ui-layout.js';
 
 const MAX_MESSAGE_LINES = 2;
 const MAX_MESSAGE_WIDTH = 100;
@@ -17,17 +18,12 @@ const MANY_LINES = 500;
 
 /** Prints what Claude Code works on, such as "fixing 2 issues". */
 export function displayWork(work: string): void {
-    console.log(`\n${pc.bold('Claude Code')}: ${work}\n`);
-}
-
-/** Gives a count with its noun, such as "1 issue" or "2 issues". */
-export function countOf(count: number, noun: string): string {
-    return `${count} ${noun}${count === 1 ? '' : 's'}`;
+    printHeading(`Claude Code is ${work}`);
 }
 
 /** Prints the files that Claude Code changed, and the protected files that the CLI put back. */
 export function displayChanges(changes: FileChange[], reverted: string[]): void {
-    console.log(`\n${pc.bold(`Claude Code changed ${countOf(changes.length, 'file')}`)}`);
+    printHeading(`Claude Code changed ${countOf(changes.length, 'file')}`);
     const width = Math.max(0, ...changes.map(({ file }) => file.length));
     for (const change of changes) {
         const label = pc.dim(change.kind.padEnd(LABEL_WIDTH));
