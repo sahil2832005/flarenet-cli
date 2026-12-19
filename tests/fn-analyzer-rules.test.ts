@@ -1,10 +1,19 @@
 import { execa } from 'execa';
+import fs from 'fs-extra';
+import path from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { scanProject } from '../src/scanner/index.js';
-import { createProject, packageWith, READY_PACKAGE, scanWith } from './fn-util-project.js';
+import { createProject, packageWith, READY_PACKAGE, scanWith, SERVER } from './fn-util-project.js';
 
 const withStart = (start: string) => ({ 'package.json': packageWith({ scripts: { start } }) });
 const withCode = (code: string) => ({ 'extra.js': code });
+
+const withFastify = (host: string) => ({
+    'package.json': packageWith({ dependencies: { fastify: '^5.0.0' } }),
+    'index.js':
+        "const app = require('fastify')();\nconst { HOST, PORT } = process.env;\n" +
+        `app.listen({ port: PORT, ${host} });`,
+});
 
 describe('rules', () => {
     test('a ready project has no issues and no questions', async () => {
@@ -25,6 +34,26 @@ describe('rules', () => {
         [3, 'a fixed port', { 'index.js': 'app.listen(3000);' }],
         [3, 'a custom port variable', { 'index.js': 'app.listen(process.env.APP_PORT);' }],
         [3, 'localhost', { 'index.js': "app.listen(process.env.PORT, 'localhost');" }],
+        [
+            3,
+            'localhost as the default in a config file',
+            {
+                'index.js': "const c = require('./config');\napp.listen(c.port, c.host);",
+                'config.js':
+                    "module.exports = { port: process.env.PORT, host: process.env.HOST || '127.0.0.1' };",
+            },
+        ],
+        [
+            3,
+            'localhost as the default in an environment schema',
+            {
+                'index.js': "const { env } = require('./env');\napp.listen(env.PORT, env.HOST);",
+                'env.js':
+                    "exports.env = z.object({ PORT: z.string(), HOST: z.string().default('127.0.0.1') }).parse(process.env);",
+            },
+        ],
+        [3, 'Fastify with a host that can be missing', withFastify('host: process.env.HOST')],
+        [3, 'Fastify with a missing host constant', withFastify('host: HOST')],
         [4, 'no health route', { 'index.js': 'app.listen(process.env.PORT);' }],
         [5, 'a default secret', withCode("sign(process.env.JWT_SECRET || 'secret');")],
         [5, 'a password', withCode("const password = 'hunter2-hunter2';")],
@@ -58,6 +87,14 @@ describe('rules', () => {
             withCode("const session = require('express-session');\nsession({ secret });"),
         ],
         [13, 'uploads on disk', withCode("const m = require('multer');\nm({ dest: 'up/' });")],
+        [
+            13,
+            'a file in a public folder',
+            withCode(
+                "const fs = require('fs');\nconst to = `public/${id}`;\nfs.writeFile(to, data);",
+            ),
+        ],
+        [13, 'a moved upload', withCode("req.files.photo.mv('./uploads/' + name);")],
         [14, 'a cron job', withCode("require('node-cron').schedule('* * * * *', run);")],
         [
             15,
@@ -82,11 +119,37 @@ describe('rules', () => {
         ['a .env file without secrets', { '.env': 'LOG_LEVEL=debug' }],
         ['cross-env in the start script', withStart('cross-env NODE_ENV=production node index.js')],
         [
+            'an upload in a temporary folder',
+            withCode(
+                "const fs = require('fs');\nconst dir = `${os.tmpdir()}/uploads`;\n" +
+                    'const file = `${dir}/${id}`;\nfs.writeFile(file, data);',
+            ),
+        ],
+        [
+            'a file that is not stored',
+            withCode("const fs = require('fs');\nfs.writeFile('a.log', x);"),
+        ],
+        [
             'sessions in Redis',
             withCode("const session = require('express-session');\nsession({ store });"),
         ],
     ])('accepts %s', async (_name, files) => {
         expect((await scanWith(files)).issues).toEqual([]);
+    });
+
+    test.each([
+        ['in the call', withFastify("host: process.env.HOST || '0.0.0.0'")],
+        [
+            'in an environment schema',
+            {
+                ...withFastify("host: require('./env').env.HOST"),
+                'env.js':
+                    "exports.env = z.object({ PORT: z.string(), HOST: z.string().default('0.0.0.0') }).parse(process.env);",
+            },
+        ],
+    ])('accepts Fastify with a default for the host %s', async (_name, files) => {
+        const { issues } = await scanWith(files);
+        expect(issues.map(({ rule }) => rule)).not.toContain(3);
     });
 });
 
@@ -101,6 +164,22 @@ describe('project files', () => {
 
         const { issues } = await scanProject(projectPath);
         expect(issues.filter(({ rule }) => rule === 5)).toEqual([]);
+    });
+
+    test('skips a file that is deleted but not committed', async () => {
+        const projectPath = await createProject({
+            'package.json': JSON.stringify(READY_PACKAGE),
+            'index.js': SERVER,
+            'package-lock.json': '{}',
+            'pnpm-lock.yaml': '',
+        });
+        const git = (...args: string[]) => execa('git', args, { cwd: projectPath });
+        await git('init', '-q');
+        await git('add', '.');
+        await fs.remove(path.join(projectPath, 'pnpm-lock.yaml'));
+
+        const { issues } = await scanProject(projectPath);
+        expect(issues.filter(({ rule }) => rule === 1)).toEqual([]);
     });
 
     test('continues when a file has invalid code', async () => {

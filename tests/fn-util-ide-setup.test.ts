@@ -28,4 +28,19 @@ describe('setupIDE', () => {
             expect(content).toContain(HEADING);
         },
     );
+
+    test.each(['claude', 'copilot', 'windsurf'] as const)(
+        'replaces older rules for %s',
+        async (ide) => {
+            const { file } = IDE_CONFIG[ide];
+            const old = '<!-- flarenet -->\nOld rules\n<!-- flarenet -->';
+            const root = await createProject({ [file]: `Mine\n\n${old}\n` });
+            await setupIDE(root, ide);
+
+            const content = await fs.readFile(path.join(root, file), 'utf-8');
+            expect(content).not.toContain('Old rules');
+            expect(content).toContain('Mine');
+            expect(content).toContain('DATABASE_URL');
+        },
+    );
 });

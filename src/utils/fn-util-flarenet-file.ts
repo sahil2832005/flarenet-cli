@@ -7,9 +7,18 @@ export const FLARENET_FILE = 'flarenet.json';
 
 export type WriteOutcome = 'created' | 'updated' | 'unchanged';
 
-/** Returns why flarenet.json cannot be written yet, or null when it can. */
-export function findConfigBlocker({ issues, questions, unsupported }: ScanResult): string | null {
+/** Returns why no fix can help the project, or null. Checked before any file changes. */
+export function findFixBlocker({ unreadable, unsupported }: ScanResult): string | null {
+    if (unreadable.length > 0) return 'Fix the syntax errors first.';
     if (unsupported.length > 0) return 'FlareNet cannot host this project yet.';
+    return null;
+}
+
+/** Returns why flarenet.json cannot be written yet, or null when it can. */
+export function findConfigBlocker(result: ScanResult): string | null {
+    const blocker = findFixBlocker(result);
+    if (blocker) return blocker;
+    const { issues, questions } = result;
     const critical = issues.filter((issue) => issue.severity === 'critical').length;
     if (critical > 0) return `${critical} critical issue${critical === 1 ? ' is' : 's are'} open.`;
     if (questions.length > 0) {

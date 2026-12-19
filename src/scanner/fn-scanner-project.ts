@@ -2,7 +2,13 @@ import { execa } from 'execa';
 import fs from 'fs-extra';
 import { glob } from 'glob';
 import path from 'node:path';
-import type { AppProcess, PackageJson, Project, SourceFile } from '../types/fn-type-project.js';
+import type {
+    AppProcess,
+    PackageJson,
+    Project,
+    SourceFile,
+    UnreadableFile,
+} from '../types/fn-type-project.js';
 import { parseSource } from '../utils/fn-util-ast.js';
 import { findProcesses } from './fn-scanner-processes.js';
 import { selectReachable } from './fn-scanner-reachable.js';
@@ -25,6 +31,10 @@ const TOOL_CONFIG = /^(?!drizzle|prisma)[^/]+\.config\.([\w-]+\.)?[mc]?[jt]s$/;
 
 /** Reads a project from disk. All checks work on the result. */
 export async function loadProject(projectPath: string): Promise<Project> {
+    const stats = await fs.stat(projectPath).catch(() => null);
+    if (!stats) throw new Error(`Folder not found: ${projectPath}`);
+    if (!stats.isDirectory()) throw new Error(`Not a folder: ${projectPath}`);
+
     const pkgPath = path.join(projectPath, 'package.json');
     if (!(await fs.pathExists(pkgPath))) {
         throw new Error('No package.json found. Is this a Node.js project?');
@@ -41,6 +51,7 @@ export async function loadProject(projectPath: string): Promise<Project> {
     const processes = findProcesses(pkg, configs);
     const processDirs = findProcessDirs(processes, files);
     const sources: SourceFile[] = [];
+    const unreadable: UnreadableFile[] = [];
     for (const file of files) {
         const isSource =
             isProductionSource(file, files) ||
@@ -49,8 +60,10 @@ export async function loadProject(projectPath: string): Promise<Project> {
         if (!isSource) continue;
 
         const content = await readText(path.join(projectPath, file));
-        const source = content === null ? null : parseSource(file, content);
-        if (source) sources.push(source);
+        if (content === null) continue;
+        const source = parseSource(file, content);
+        if ('error' in source) unreadable.push({ file, line: source.line, reason: source.error });
+        else sources.push(source);
     }
 
     const resolve = createResolver(files, configs, pkg);
@@ -62,9 +75,27 @@ export async function loadProject(projectPath: string): Promise<Project> {
         sources,
         processes,
         sideFiles: new Set(),
+        unreadable: [],
         resolve,
     };
-    return { ...project, ...selectReachable(project) };
+    const reached = { ...project, ...selectReachable(project) };
+    return { ...reached, unreadable: unreadable.filter(({ file }) => isUsed(reached, file)) };
+}
+
+// A broken file matters only when the app starts it or imports it.
+function isUsed(project: Project, file: string): boolean {
+    // "node ." and a missing start script run package.json main, or index.js.
+    const entries = [
+        project.pkg.main ?? 'index.js',
+        ...project.processes.flatMap(({ files }) => files),
+    ];
+    const started = entries.some((item) => item.replace(/^\.\//, '') === file);
+    return (
+        started ||
+        project.sources.some((source) =>
+            source.imports.some(({ module }) => project.resolve(source.path, module).file === file),
+        )
+    );
 }
 
 async function readPackage(pkgPath: string): Promise<PackageJson> {
@@ -82,13 +113,17 @@ async function listFiles(projectPath: string): Promise<string[]> {
 
 // Git leaves out ignored files, such as a local .env. Returns null outside a repository.
 async function listGitFiles(projectPath: string): Promise<string[] | null> {
-    const args = ['ls-files', '-z', '--cached', '--others', '--exclude-standard'];
-    const { exitCode, stdout } = await execa('git', ['-c', 'core.fsmonitor=false', ...args], {
-        cwd: projectPath,
-        reject: false,
-    });
-    const files = exitCode === 0 ? stdout.split('\0').filter(Boolean) : [];
-    return files.includes('package.json') ? files : null;
+    const files = await gitFiles(projectPath, ['--cached', '--others', '--exclude-standard']);
+    if (!files?.includes('package.json')) return null;
+    // A file that is deleted but not committed is still in the index.
+    const deleted = new Set(await gitFiles(projectPath, ['--deleted']));
+    return files.filter((file) => !deleted.has(file));
+}
+
+async function gitFiles(projectPath: string, options: string[]): Promise<string[] | null> {
+    const args = ['-c', 'core.fsmonitor=false', 'ls-files', '-z', ...options];
+    const { exitCode, stdout } = await execa('git', args, { cwd: projectPath, reject: false });
+    return exitCode === 0 ? stdout.split('\0').filter(Boolean) : null;
 }
 
 async function listAllFiles(projectPath: string): Promise<string[]> {

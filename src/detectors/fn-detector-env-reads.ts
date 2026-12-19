@@ -27,6 +27,7 @@ const PASSES_ALL =
 const LISTS_ALL = /^Object\.(keys|values|entries)$/;
 const ARRAY_METHODS = /\.(filter|forEach|map|every|some|find|reduce|flatMap)$/;
 const SCHEMA_CALL = /(^|\.)(object|keys|cleanEnv|createEnv)$/i;
+const MAX_RULE_DEPTH = 3;
 const OPTIONAL_CALL = /\.(default|optional|nullish|nullable|catch)$/i;
 
 /** Finds every place where production code reads an environment variable. */
@@ -39,10 +40,8 @@ export function findEnvReads(project: Project): EnvRead[] {
     );
     reads.push(...findConfigEnvReads(project), ...findLibraryEnvReads(project));
     const found = new Set(reads.map(({ name }) => name));
-    const mentions = findTemplateNames(project)
-        .filter((name) => !found.has(name))
-        .flatMap((name) => findMention(project, name));
-    return [...reads, ...mentions];
+    const unread = findTemplateNames(project).filter((name) => !found.has(name));
+    return [...reads, ...findMentions(project, unread)];
 }
 
 /** Finds the places that read variables by a name that the code builds at runtime. */
@@ -119,19 +118,19 @@ function declares(node: Node, name: string): boolean {
     return node.type === 'Identifier' && node.name === name;
 }
 
+// The value of a constant, or the function with this name, in the same file.
+function declaredValue(source: SourceFile, name: string): Node | null {
+    for (const node of source.nodes) {
+        if (node.type === 'FunctionDeclaration' && node.id?.name === name) return node;
+        if (node.type !== 'VariableDeclarator' || node.id.type !== 'Identifier') continue;
+        if (node.id.name === name) return node.init ?? null;
+    }
+    return null;
+}
+
 // The strings of an array literal, directly or through a variable in the same file.
 function stringsOf(source: SourceFile, node: Node): string[] {
-    let value: Node | null | undefined = node;
-    if (value.type === 'Identifier') {
-        const name = value.name;
-        const declaration = source.nodes.find(
-            (item) =>
-                item.type === 'VariableDeclarator' &&
-                item.id.type === 'Identifier' &&
-                item.id.name === name,
-        );
-        value = declaration?.type === 'VariableDeclarator' ? declaration.init : null;
-    }
+    const value = node.type === 'Identifier' ? declaredValue(source, node.name) : node;
     const names = value ? listedStrings(unwrap(value)) : null;
     return names?.every((name) => ENV_NAME.test(name)) ? names : [];
 }
@@ -160,6 +159,7 @@ function isInEnvHelper(source: SourceFile, node: Node): boolean {
             parent.type === 'ArrowFunctionExpression' ||
             parent.type === 'FunctionExpression';
         if (!isFunction) continue;
+        if (takesObjectAndName(parent.params, node)) return true;
 
         const declarator = source.parents.get(parent);
         const name =
@@ -171,6 +171,15 @@ function isInEnvHelper(source: SourceFile, node: Node): boolean {
         return ENV_GETTER.test(name);
     }
     return false;
+}
+
+// Covers readNumber(env, name), where env[name] gets both parts from the call.
+function takesObjectAndName(params: Node[], read: Node): boolean {
+    if (read.type !== 'MemberExpression' && read.type !== 'OptionalMemberExpression') return false;
+    const names = params.map((param) =>
+        nameOf(param.type === 'AssignmentPattern' ? param.left : param),
+    );
+    return [read.object, read.property].every((part) => names.includes(nameOf(part)));
 }
 
 // A copy of all variables for a child process does not read any of them.
@@ -207,13 +216,26 @@ export function findTemplateNames(project: Project): string[] {
 }
 
 // Covers custom config code that names the variable, such as { name: 'REDIS_URL' }.
-function findMention(project: Project, name: string): EnvRead[] {
+function findMentions(project: Project, names: string[]): EnvRead[] {
+    const missing = new Set(names);
+    const mentions: EnvRead[] = [];
     for (const source of project.sources) {
-        const node = source.nodes.find((item) => stringValue(item) === name);
-        if (!node) continue;
-        return [{ name, file: source.path, line: lineOf(node), optional: false, declared: false }];
+        if (missing.size === 0) break;
+        for (const node of source.nodes) {
+            const name = stringValue(node);
+            if (name === null || !missing.has(name)) continue;
+            missing.delete(name);
+            mentions.push({
+                name,
+                file: source.path,
+                line: lineOf(node),
+                optional: false,
+                declared: false,
+            });
+        }
     }
-    return [];
+    // Keeps the order of the template, as before.
+    return names.flatMap((name) => mentions.filter((read) => read.name === name));
 }
 
 // Libraries that read a variable themselves when the code does not pass the option.
@@ -287,9 +309,19 @@ function findReadsInFile(source: SourceFile, textOf: TextReader): EnvRead[] {
                     fallback: stringValue(fallback) ?? undefined,
                 });
             }
+            // Covers readNumber(process.env, 'LIMIT', 10).
+            const [object, key, value] = node.arguments;
+            const helperName = isEnvObject(object, aliases) ? stringValue(key) : null;
+            if (helperName) {
+                const hasDefault = Boolean(value) && value.type !== 'ObjectExpression';
+                add(helperName, node, {
+                    optional: hasDefault,
+                    fallback: stringValue(value) ?? undefined,
+                });
+            }
             for (const schema of envSchemas(node)) {
                 for (const [name, rule] of propertiesOf(schema)) {
-                    add(name, rule, { optional: isOptionalRule(rule), declared: true });
+                    add(name, rule, { optional: isOptionalRule(source, rule), declared: true });
                 }
             }
         }
@@ -298,7 +330,8 @@ function findReadsInFile(source: SourceFile, textOf: TextReader): EnvRead[] {
     return reads;
 }
 
-// Names such as env in: const env = process.env, or import { env } from 'node:process'.
+// Names such as env in: const env = process.env, import { env } from 'node:process', or
+// function load(env = process.env).
 function envAliases(source: SourceFile): Set<string> {
     const aliases = new Set<string>();
     for (const { module, names } of source.imports) {
@@ -308,6 +341,9 @@ function envAliases(source: SourceFile): Set<string> {
         }
     }
     for (const node of source.nodes) {
+        if (node.type === 'AssignmentPattern' && nameOf(node.right) === 'process.env') {
+            aliases.add(nameOf(node.left));
+        }
         if (node.type !== 'VariableDeclarator' || node.id.type !== 'Identifier') continue;
         if (nameOf(node.init) === 'process.env') aliases.add(node.id.name);
     }
@@ -380,15 +416,14 @@ function fallbackOf(source: SourceFile, node: Node): string | undefined {
 }
 
 function isOptionalRead(source: SourceFile, node: Node): boolean {
-    if (fallbackNode(source, node) || isGuarded(source, node)) return true;
+    if (fallbackNode(source, node) || isGuarded(source, node) || isCondition(source, node)) {
+        return true;
+    }
 
     const parent = source.parents.get(node);
     switch (parent?.type) {
         case 'BinaryExpression':
             return true;
-        case 'IfStatement':
-        case 'ConditionalExpression':
-            return parent.test === node;
         case 'LogicalExpression':
             return parent.operator === '&&' && parent.left === node;
         default:
@@ -396,12 +431,34 @@ function isOptionalRead(source: SourceFile, node: Node): boolean {
     }
 }
 
-// Covers the second read in: process.env.X ? process.env.X : 'default'.
+// Covers if (process.env.X) and if (a && process.env.X), but not if (!process.env.X) throw.
+function isCondition(source: SourceFile, node: Node): boolean {
+    let child = node;
+    for (const parent of ancestorsOf(source, node)) {
+        if (parent.type === 'LogicalExpression') {
+            child = parent;
+            continue;
+        }
+        const isTest = parent.type === 'IfStatement' || parent.type === 'ConditionalExpression';
+        return isTest && parent.test === child;
+    }
+    return false;
+}
+
+// Covers the second read in: process.env.X ? process.env.X : 'default',
+// and reads in the block of if (a && process.env.X) { ... }.
 function isGuarded(source: SourceFile, node: Node): boolean {
     const name = nameOf(node);
+    // A call such as config.get('X') has no name to compare.
+    if (!name) return false;
+    let child = node;
     for (const parent of ancestorsOf(source, node)) {
-        if (parent.type !== 'ConditionalExpression' && parent.type !== 'IfStatement') continue;
-        if (parent.test !== node && nameOf(parent.test) === name) return true;
+        const isBranch = parent.type === 'ConditionalExpression' || parent.type === 'IfStatement';
+        if (isBranch && parent.test !== child) {
+            const checks = [...descendants(parent.test)].some((item) => nameOf(item) === name);
+            if (checks) return true;
+        }
+        child = parent;
     }
     return false;
 }
@@ -428,12 +485,33 @@ function calleeEnd(call: Node): string {
     return `.${nameOf(call.callee.property)}`;
 }
 
-function isOptionalRule(rule: Node): boolean {
+// Lists the nodes of a rule, and of the constant or helper function in the same file behind it,
+// as in RATE_LIMIT: intFromString('10').
+function* ruleNodes(source: SourceFile, rule: Node, depth = 0): Generator<Node> {
+    yield* descendants(rule);
+    if (depth > MAX_RULE_DEPTH) return;
+
+    let start = unwrap(rule);
+    while (start.type === 'CallExpression' && start.callee.type === 'MemberExpression') {
+        start = start.callee.object;
+    }
+    const isCall = start.type === 'CallExpression';
+    const name = nameOf(start.type === 'CallExpression' ? start.callee : start);
+    const value = name && declaredValue(source, name);
+    if (!value) return;
+    const isFunction = 'params' in value && 'body' in value;
+    // Without every argument, a default inside the helper can be undefined.
+    const given = start.type === 'CallExpression' ? start.arguments.length : 0;
+    if (isCall !== isFunction || (isFunction && value.params.length > given)) return;
+    yield* ruleNodes(source, value, depth + 1);
+}
+
+function isOptionalRule(source: SourceFile, rule: Node): boolean {
     let optional = false;
     let required = false;
     let isJoi = false;
 
-    for (const node of descendants(rule)) {
+    for (const node of ruleNodes(source, rule)) {
         if (/^joi\./i.test(nameOf(node))) isJoi = true;
         if (node.type !== 'CallExpression') continue;
         const method = calleeEnd(node);

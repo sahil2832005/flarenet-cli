@@ -10,6 +10,8 @@ import type {
 } from '../types/fn-type-scan.js';
 
 const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
+// The same rule as health in flarenet.schema.json.
+export const HEALTH_PATH = /^\/[A-Za-z0-9/_.-]*$/;
 const DATABASES: string[] = ['postgres', 'mysql', 'mongodb'];
 
 /** The scan after the answers of the user. */
@@ -60,18 +62,35 @@ export function applyAnswers(
     return scan;
 }
 
+/** Tells whether an answer fits its question. Lists hold variable names. */
+export function fitsQuestion(question: Question, answer: string | string[]): boolean {
+    const isListed = question.field === 'env';
+    if (isListed || question.field === 'env.dynamic') {
+        if (!Array.isArray(answer)) return false;
+        return answer.every((name) =>
+            isListed ? question.options.includes(name) : ENV_NAME.test(name),
+        );
+    }
+    if (typeof answer !== 'string') return false;
+    // The user can type a path that the code does not show, such as /api/v1/health.
+    if (question.field === 'health') return HEALTH_PATH.test(answer);
+    return question.options.includes(answer);
+}
+
 // Returns false when the answer does not fit the question, which leaves the question open.
 function applyAnswer(scan: AnsweredScan, question: Question, answer: string | string[]): boolean {
+    if (!fitsQuestion(question, answer)) return false;
+    if (Array.isArray(answer)) return applyNames(scan, answer);
+    if (question.field === 'health') {
+        scan.facts.health = answer;
+        return true;
+    }
+
     const [area, name, part] = question.field.split('.');
-    if (area === 'env') return applyNames(scan, question, answer);
-    if (typeof answer !== 'string' || !question.options.includes(answer)) return false;
 
     switch (area) {
         case 'runtime':
             scan.facts.runtime.node = answer;
-            return true;
-        case 'health':
-            scan.facts.health = answer;
             return true;
         case 'external':
             if (answer === 'no') scan.blocked.push(name);
@@ -86,14 +105,7 @@ function applyAnswer(scan: AnsweredScan, question: Question, answer: string | st
 }
 
 // Covers names from the .env template and names that the code builds at runtime.
-function applyNames(scan: AnsweredScan, question: Question, answer: string | string[]): boolean {
-    if (!Array.isArray(answer)) return false;
-    const isListed = question.field === 'env';
-    const fits = answer.every((name) =>
-        isListed ? question.options.includes(name) : ENV_NAME.test(name),
-    );
-    if (!fits) return false;
-
+function applyNames(scan: AnsweredScan, answer: string[]): boolean {
     for (const name of answer) {
         if (isPlatformName(name) || scan.env[name]) continue;
         scan.env[name] = { from: isGeneratedSecret(name) ? 'generated' : 'user' };

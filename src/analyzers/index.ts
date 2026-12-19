@@ -6,6 +6,7 @@ import { checkHealth } from './fn-analyzer-health.js';
 import { checkListen } from './fn-analyzer-listen.js';
 import { checkLockfile } from './fn-analyzer-lockfile.js';
 import { checkMigrations } from './fn-analyzer-migrations.js';
+import { checkOutput } from './fn-analyzer-output.js';
 import { checkScaling } from './fn-analyzer-scaling.js';
 import { checkSecrets } from './fn-analyzer-secrets.js';
 import { checkShutdown } from './fn-analyzer-shutdown.js';
@@ -22,6 +23,7 @@ const ANALYZERS: Analyzer[] = [
     checkDotenv,
     checkShutdown,
     checkBuild,
+    checkOutput,
     checkConnections,
     checkMigrations,
     checkWorker,

@@ -1,4 +1,10 @@
-import type { CheckResult, Issue, ProjectFacts, ServerListen } from '../types/fn-type-scan.js';
+import type {
+    CheckResult,
+    EnvRead,
+    Issue,
+    ProjectFacts,
+    ServerListen,
+} from '../types/fn-type-scan.js';
 import { checkResult, NOT_APPLICABLE } from '../utils/fn-util-check-result.js';
 
 const LOCAL_HOSTS = ['localhost', '127.0.0.1', '::1'];
@@ -17,8 +23,17 @@ export function checkListen({ servers, envReads, framework }: ProjectFacts): Che
         issues.push(hostIssue(main, `Listens on "${main.host}"`));
     } else if (framework === 'Fastify' && !main.hasHost) {
         issues.push(hostIssue(main, 'Fastify listens on localhost by default'));
+    } else if (framework === 'Fastify' && needsHostVariable(main, envReads)) {
+        const current = `Fastify listens on localhost when ${main.hostName} is not set`;
+        issues.push(hostIssue(main, current));
     }
     return checkResult(issues, 'Server listens on PORT');
+}
+
+function needsHostVariable({ file, hostName }: ServerListen, envReads: EnvRead[]): boolean {
+    const reads = envReads.filter(({ name }) => name === hostName);
+    // A schema in another file can give the variable a default.
+    return reads.some((read) => read.file === file) && reads.every(({ optional }) => !optional);
 }
 
 function portIssue({ file, line, port, isFixedPort }: ServerListen): Issue {
@@ -46,6 +61,6 @@ function hostIssue({ file, line }: ServerListen, current: string): Issue {
         line,
         current,
         required: 'Host 0.0.0.0',
-        fix: "Set the host to '0.0.0.0' in the listen call.",
+        fix: "Set the host to '0.0.0.0', also as the default of a host variable.",
     };
 }

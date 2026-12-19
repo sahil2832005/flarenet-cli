@@ -1,17 +1,17 @@
 # FlareNet CLI
 
-Prepares a Node.js backend for FlareNet. The CLI finds deployment problems in a project, and an AI agent fixes them with your own API key.
+Prepares a Node.js backend for FlareNet. The CLI finds deployment problems in a project, and Claude Code fixes them on your own Claude plan.
 
 ## How it works
 
 1. `flarenet scan` reads the code. It finds what the app needs, and checks the rules of the FlareNet standard. It does not change or run the code.
-2. `flarenet normalize` lets the AI agent fix the issues.
+2. `flarenet normalize` lets Claude Code fix the issues, then writes `flarenet.json`.
 3. `flarenet scan` confirms the result.
 
 ## Requirements
 
-- Node.js 20 or later
-- An API key for one AI provider, only for `normalize`
+- Node.js 22 or later
+- For `normalize`: Claude Code, logged in to a Claude plan
 
 ## Setup
 
@@ -27,15 +27,10 @@ npm link
 
 `npm link` makes the `flarenet` command available in every folder.
 
-Set the key of one provider:
+Connect Claude Code:
 
-| Provider | Variable | Model |
-|---|---|---|
-| Claude | `ANTHROPIC_API_KEY` | `claude-sonnet-5-5` |
-| Gemini | `GEMINI_API_KEY` | `gemini-2.0-flash` |
-| OpenAI | `OPENAI_API_KEY` | `gpt-4o` |
-
-If more than one key is set, the CLI asks which provider to use.
+1. Install it with the official installer: `irm https://claude.ai/install.ps1 | iex` on Windows, or `curl -fsSL https://claude.ai/install.sh | bash` on macOS and Linux.
+2. Run `flarenet connect`. It checks that Claude Code is installed and logged in, and offers to log in when it is not.
 
 ## Commands
 
@@ -82,33 +77,69 @@ The exit code is 1 when the app has critical issues or unsupported parts.
 
 ### normalize
 
-Fixes the issues of a project with an AI agent, asks what the code does not answer, and writes `flarenet.json`.
+Fixes the issues of a project with Claude Code, asks what the code does not answer, and writes `flarenet.json`.
 
 ```bash
 flarenet normalize [path]
 ```
 
-1. Scans the project.
-2. The agent fixes the issues. The CLI scans again.
-3. Asks the open questions, such as which database the app uses, then scans again with the answers.
-4. The agent fixes what the answers show, such as a URL variable to rename. The CLI scans again.
-5. Shows what `flarenet.json` contains and asks before it writes the file.
+1. Scans the project. With syntax errors or a part FlareNet does not host, it stops here and changes no file.
+2. When the project has lockfiles of several package managers, asks which one it uses and deletes the others.
+3. Claude Code fixes the issues, after you agree. The CLI lists each file it changed, and scans again.
+4. Asks the open questions, such as which database the app uses.
+5. Claude Code reads the code and checks the answers. When the code shows that an answer is wrong, the CLI shows its answer and reason, and you pick one.
+6. Scans again with the answers. Claude Code fixes what the answers show, such as a URL variable to rename. The CLI scans again.
+7. Shows what `flarenet.json` contains and asks before it writes the file.
+
+Claude Code works with limits that the CLI sets:
+
+- It can read and edit the files of the project, and nothing outside it.
+- It cannot run commands, so it never installs packages or runs the code. When it changes the dependencies in `package.json`, the CLI tells you to run the install and commit the lockfile.
+- It cannot change `flarenet.json`, `.env` files, lockfiles or `.github/`. The CLI puts them back, even when the run fails. `.env.example` can change. When a fix renames a variable, the CLI names the `.env` and `.github/` files that you must update.
+- The settings and hooks of the project are not loaded.
+
+Before the first change, the CLI keeps a copy of the project files outside the project, in `~/.flarenet/undo/`. After the run, only the copies of changed files stay there. `flarenet undo` puts back every file that the run changed, also without git.
+
+You can stop a run with Ctrl+C. The CLI stops Claude Code, puts the protected files back, and `flarenet undo` still works.
+
+When the project creates its tables outside the code, Claude Code can write a migration from your queries. Compare it with your real tables before you push.
 
 The file is written only when the project has no critical issues, open questions or unsupported parts. Scaling issues do not stop it. Commit the file and push: FlareNet stops a repository without it.
 
-The answers are saved in `flarenet.json`, so the next run does not ask again. Do not edit the file by hand, because the next run writes it again from the code. The agent cannot write it either.
+The answers are saved in `flarenet.json`, so the next run does not ask again. Do not edit the file by hand, because the next run writes it again from the code.
 
-Without a terminal, such as in CI, the CLI cannot ask. It uses the saved answers, and writes the file only with `--yes`. The exit code is 1 when the file is not written.
+Without a terminal, such as in CI, the CLI cannot ask. It uses the saved answers, and lets Claude Code edit files and writes the file only with `--yes`. The exit code is 1 when the file is not written.
 
 | Option | Description |
 |---|---|
-| `--model <name>` | Provider to use: `claude`, `gemini`, or `openai` |
-| `-y, --yes` | Write `flarenet.json` without asking |
+| `-y, --yes` | Let Claude Code edit files and write `flarenet.json` without asking |
 
 Before you run it:
 
-- Commit your work, so that you can undo the changes.
-- Move secrets out of the project folder. The agent can read every file, including `.env`, and sends what it reads to the AI provider.
+- Commit your work, so that `git diff` shows only the changes of the run.
+- Move secrets out of the project folder. Claude Code can read every file, including `.env`, and sends what it reads to Anthropic.
+
+### undo
+
+Puts back the files that the last `normalize` run changed: lockfiles it deleted, edits of Claude Code, new files and `flarenet.json`.
+
+```bash
+flarenet undo [path]
+```
+
+When you changed one of those files after the run, the CLI lists it and asks first, because undo overwrites the change. Files larger than 1 MB have no copy, except lockfiles: put them back with git. `.env` files are never copied out of the project. When the CLI itself is killed during a run, check them by hand.
+
+| Option | Description |
+|---|---|
+| `-y, --yes` | Undo without asking |
+
+### connect
+
+Checks that Claude Code is installed and logged in, and shows the plan. It offers to log in when it is not. The email and organization of the account are not read.
+
+```bash
+flarenet connect
+```
 
 ### setup
 
@@ -136,12 +167,12 @@ flarenet setup [path] --all
 | 5 | The code contains no secrets | Critical |
 | 6 | The app starts without a `.env` file | Critical |
 | 7 | The app handles `SIGTERM` | Critical |
-| 8 | A build command creates the files that start needs | Critical |
+| 8 | A build command creates the files that start needs, and node can run them | Critical |
 | 9 | Each service connection comes from one URL variable | Critical |
 | 10 | A migrate command creates the database tables | Critical |
 | 11 | A worker command runs background jobs | Critical |
 | 12 | Sessions are not stored in memory | Scaling |
-| 13 | Uploads are not stored on local disk | Scaling |
+| 13 | Uploads and other saved files are not stored on local disk | Scaling |
 | 14 | Scheduled jobs do not run in the web server | Scaling |
 | 15 | Socket.IO uses a shared adapter | Scaling |
 | 16 | The database connection pool has a limit | Scaling |
@@ -184,7 +215,7 @@ When the scanner is wrong about a project, add that project to `answers.json` fi
 
 ```
 bin/                CLI entry
-src/agent/          AI agent, its tools, and the providers
+src/agent/          Claude Code: fixing issues and checking answers
 src/analyzers/      One check for each rule
 src/commands/       CLI commands
 src/detectors/      Finds commands, services and variables
@@ -206,8 +237,7 @@ Every source file is `fn-<layer>-<descriptor>.ts`.
 
 | Layer | Folder | Example |
 |---|---|---|
-| `agent` | `src/agent/` | `fn-agent-tools.ts` |
-| `provider` | `src/agent/providers/` | `fn-provider-claude.ts` |
+| `agent` | `src/agent/` | `fn-agent-claude-code.ts` |
 | `analyzer` | `src/analyzers/` | `fn-analyzer-secrets.ts` |
 | `detector` | `src/detectors/` | `fn-detector-services.ts` |
 | `scanner` | `src/scanner/` | `fn-scanner-project.ts` |

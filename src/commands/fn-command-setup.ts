@@ -1,9 +1,10 @@
 import * as p from '@clack/prompts';
 import { Command } from 'commander';
+import fs from 'fs-extra';
 import path from 'node:path';
 import pc from 'picocolors';
 import { showBanner } from '../ui/fn-ui-banner.js';
-import { errorMessage } from '../utils/fn-util-error.js';
+import { errorMessage, exitWithError } from '../utils/fn-util-error.js';
 import { IDE_CONFIG, IDE_TARGETS, setupIDE, type IDETarget } from '../utils/fn-util-ide-setup.js';
 import { isInteractive } from '../utils/fn-util-terminal.js';
 
@@ -11,7 +12,7 @@ type SetupOptions = Partial<Record<IDETarget | 'all', boolean>>;
 
 export const setupCommand = new Command('setup')
     .description('Set up FlareNet context in your IDE so your AI stays deployment-aware')
-    .argument('[path]', 'Path to your project (defaults to current directory)', '.')
+    .argument('[path]', 'Path to your project', '.')
     .option('--all', 'Set up all supported IDEs')
     .option('--cursor', 'Set up Cursor')
     .option('--claude', 'Set up Claude Code')
@@ -21,6 +22,9 @@ export const setupCommand = new Command('setup')
 
 async function runSetup(projectPath: string, options: SetupOptions): Promise<void> {
     const resolvedPath = path.resolve(projectPath);
+    if (!(await fs.pathExists(path.join(resolvedPath, 'package.json')))) {
+        exitWithError('Setup failed', `No package.json found in ${resolvedPath}`);
+    }
 
     showBanner();
     p.intro(pc.dim(`Setting up IDE integration for ${pc.cyan(resolvedPath)}`));
@@ -43,7 +47,12 @@ async function chooseTargets(options: SetupOptions): Promise<IDETarget[] | null>
     const selected = IDE_TARGETS.filter((ide) => options[ide]);
     if (options.all) return IDE_TARGETS;
     if (selected.length > 0) return selected;
-    if (!isInteractive()) return IDE_TARGETS;
+    if (!isInteractive()) {
+        return exitWithError(
+            'No IDE chosen',
+            'Pass --all, or one of --cursor, --claude, --copilot, --windsurf.',
+        );
+    }
 
     const choice = await p.multiselect({
         message: 'Which IDEs should be set up with FlareNet context?',

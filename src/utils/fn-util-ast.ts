@@ -4,8 +4,8 @@ import type { ImportedName, ModuleImport, SourceFile } from '../types/fn-type-pr
 
 type ImportSpecifiers = ImportDeclaration['specifiers'][number];
 
-/** Parses a source file. Returns null when the code is not valid. */
-export function parseSource(path: string, content: string): SourceFile | null {
+/** Parses a source file. Returns the parser error when the code is not valid. */
+export function parseSource(path: string, content: string): SourceFile | ParseError {
     const isTypeScript = /\.[mc]?ts$/.test(path);
     const plugins: ParserPlugin[] = ['decorators-legacy', isTypeScript ? 'typescript' : 'jsx'];
 
@@ -20,9 +20,17 @@ export function parseSource(path: string, content: string): SourceFile | null {
         const parents = new Map<Node, Node>();
         const nodes = [...descendants(ast, parents)];
         return { path, content, nodes, parents, imports: findImports(nodes, parents) };
-    } catch {
-        return null;
+    } catch (error) {
+        const loc = (error as { loc?: { line?: number } }).loc;
+        const message = error instanceof Error ? error.message : String(error);
+        return { error: message.replace(/\s*\(\d+:\d+\)$/, ''), line: loc?.line };
     }
+}
+
+/** The reason why a file could not be parsed. */
+export interface ParseError {
+    error: string;
+    line?: number;
 }
 
 /** Lists a node and every node below it, parents first. */

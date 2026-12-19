@@ -1,7 +1,14 @@
 import type { SourceFile } from '../types/fn-type-project.js';
 import type { CheckResult, Issue, ProjectFacts } from '../types/fn-type-scan.js';
 import type { Node } from '../utils/fn-util-ast.js';
-import { importsModule, lineOf, localNames, nameOf, propertiesOf } from '../utils/fn-util-ast.js';
+import {
+    descendants,
+    importsModule,
+    lineOf,
+    localNames,
+    nameOf,
+    propertiesOf,
+} from '../utils/fn-util-ast.js';
 import { checkResult } from '../utils/fn-util-check-result.js';
 import { findImporter } from '../utils/fn-util-project.js';
 
@@ -13,6 +20,12 @@ const SOCKET_ADAPTERS = [
     '@socket.io/cluster-adapter',
     'socket.io-redis',
 ];
+const FILE_MODULES = ['fs', 'node:fs', 'fs/promises', 'node:fs/promises', 'fs-extra'];
+const FILE_WRITE = /(^|\.)(writeFile|writeFileSync|createWriteStream|outputFile)$/;
+const SAVED_FOLDER = /uploads?\b|upload(s)?(Dir|Path|Folder)|\bpublic\//i;
+const STORAGE_FILE = /(storage|uploads?)[^/]*$/i;
+const MAX_PATH_DEPTH = 3;
+const TEMPORARY = /te?mp/i;
 const CRON_MODULES = ['node-cron', 'cron', 'node-schedule', '@nestjs/schedule', 'croner'];
 const CRON_CALL = /(^|\.)(schedule|scheduleJob|CronJob|Cron|Interval)$/;
 
@@ -39,6 +52,12 @@ const LOCAL_UPLOADS: ScalingIssue = {
     current: 'multer writes files to a folder',
     required: 'Shared storage, such as S3',
     fix: 'Use multer.memoryStorage() or multer-s3, and store the file in S3.',
+};
+const LOCAL_FILES: ScalingIssue = {
+    ...LOCAL_UPLOADS,
+    title: 'Files are stored on the local disk',
+    current: 'The code writes files to a folder of the app',
+    fix: 'Store the file in S3, and read it from there.',
 };
 const CRON_JOB: ScalingIssue = {
     id: 'cron-in-web-server',
@@ -77,6 +96,7 @@ export function checkScaling({ project }: ProjectFacts): CheckResult {
         return [
             ...(hasSessionStore(source) ? [] : report(MEMORY_SESSIONS, isMemorySession(source))),
             ...report(LOCAL_UPLOADS, isLocalUpload(source)),
+            ...report(LOCAL_FILES, isLocalFile(source)),
             ...report(CRON_JOB, isCronJob(source)),
             ...(hasAdapter ? [] : report(SOCKET_SERVER, isSocketServer(source))),
             ...report(LARGE_POOL, isLargePool(source)),
@@ -107,6 +127,33 @@ function isLocalUpload(source: SourceFile): (call: Call) => boolean {
     return ({ callee, args: [options] }) =>
         names.some((name) => callee === `${name}.diskStorage`) ||
         (names.includes(callee) && propertiesOf(options).has('dest'));
+}
+
+// Covers writeFile('public/a.png', data), file.mv(path) and the writes of an upload module.
+function isLocalFile(source: SourceFile): (call: Call) => boolean {
+    const modules = FILE_MODULES.flatMap((name) => localNames(source, name));
+
+    return ({ callee, args: [target] }) => {
+        if (!target) return false;
+        const isWrite = FILE_WRITE.test(callee) && modules.includes(callee.split('.')[0]);
+        if (!isWrite && !callee.endsWith('.mv')) return false;
+
+        const path = pathText(source, target);
+        if (TEMPORARY.test(path)) return false;
+        return SAVED_FOLDER.test(path) || STORAGE_FILE.test(source.path);
+    };
+}
+
+// The code of a path, with the code of the variables in it.
+function pathText(source: SourceFile, node: Node, depth = 0): string {
+    const text = source.content.slice(node.start ?? 0, node.end ?? 0);
+    if (depth >= MAX_PATH_DEPTH) return text;
+    const names = [...descendants(node)].map((item) => item.type === 'Identifier' && item.name);
+    const values = source.nodes.flatMap((item) => {
+        if (item.type !== 'VariableDeclarator' || item.id.type !== 'Identifier') return [];
+        return item.init && names.includes(item.id.name) ? [item.init] : [];
+    });
+    return [text, ...values.map((value) => pathText(source, value, depth + 1))].join(' ');
 }
 
 function isCronJob(source: SourceFile): (call: Call) => boolean {

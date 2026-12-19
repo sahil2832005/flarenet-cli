@@ -3,6 +3,7 @@ import type { Node } from '@babel/types';
 export interface PackageJson {
     name?: string;
     main?: string;
+    type?: string;
     scripts?: Record<string, string>;
     engines?: Record<string, string>;
     volta?: Record<string, string>;
@@ -57,6 +58,12 @@ export interface ResolvedImport {
     isLocal: boolean;
 }
 
+export interface UnreadableFile {
+    file: string;
+    line?: number;
+    reason: string;
+}
+
 export interface Project {
     path: string;
     pkg: PackageJson;
@@ -69,5 +76,7 @@ export interface Project {
     processes: AppProcess[];
     /** Files that only side processes load, such as a data import script. */
     sideFiles: Set<string>;
+    /** Production files that the parser cannot read, such as code with a syntax error. */
+    unreadable: UnreadableFile[];
     resolve: (from: string, module: string) => ResolvedImport;
 }
