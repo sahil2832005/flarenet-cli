@@ -13,7 +13,6 @@ import { checkShutdown } from './fn-analyzer-shutdown.js';
 import { checkStart } from './fn-analyzer-start.js';
 import { checkWorker } from './fn-analyzer-worker.js';
 
-// In the order of the rules in the FlareNet standard.
 const ANALYZERS: Analyzer[] = [
     checkLockfile,
     checkStart,

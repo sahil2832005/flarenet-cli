@@ -41,17 +41,14 @@ interface NormalizeOptions {
     yes?: boolean;
 }
 
-// The state of one run of the command.
 interface Session {
     projectPath: string;
     options: NormalizeOptions;
-    /** Checked once, when Claude Code is first needed. */
     claudeCode?: ClaudeCodeStatus;
     answers?: Answers;
     agentRan: boolean;
     /** The install command, when new dependencies are not in the lockfile yet. */
     install?: string;
-    /** The files before the first change of the run, for flarenet undo. */
     baseline?: Snapshot;
 }
 
@@ -115,7 +112,7 @@ async function runNormalize(projectPath: string, options: NormalizeOptions): Pro
     p.outro(pc.green(WRITE_MESSAGES[outcome] + install));
 }
 
-// Lets Claude Code fix the given issues, then scans again. Returns null when the run stops.
+// Returns null when the run stops.
 async function fixWithAgent(
     session: Session,
     result: ScanResult,
@@ -167,7 +164,6 @@ async function fixWithAgent(
     return fixed;
 }
 
-// Asks the open questions, scans again with the answers, and fixes what the answers show.
 async function answerQuestions(session: Session, result: ScanResult): Promise<ScanResult | null> {
     if (!isInteractive()) {
         stop(`Run the command in a terminal to answer the questions. ${findConfigBlocker(result)}`);
@@ -188,7 +184,6 @@ async function answerQuestions(session: Session, result: ScanResult): Promise<Sc
     return fixWithAgent(session, answered, critical);
 }
 
-// Asks which package manager the project uses. The CLI deletes the lockfiles of the others.
 async function keepOneLockfile(session: Session): Promise<boolean> {
     const { projectPath } = session;
     const lockfiles = findLockfiles(projectPath);
@@ -197,7 +192,6 @@ async function keepOneLockfile(session: Session): Promise<boolean> {
         stop(`More than one lockfile: ${files}. Keep the one of the package manager that you use.`);
         return false;
     }
-    // "packageManager" in package.json tells which one the project was set up with.
     const named = namedManager(projectPath);
     const keep = await p.select({
         message: 'Which package manager does the project use? The other lockfiles are deleted.',
@@ -222,7 +216,6 @@ async function keepOneLockfile(session: Session): Promise<boolean> {
     return true;
 }
 
-// A wrong answer breaks hosting, so Claude Code checks the answers against the code.
 async function reviewWithAgent(session: Session, result: ScanResult, answers: Answers) {
     if (!(await isClaudeCodeReady(session))) {
         p.log.warn(`${missingClaudeCode(session)}, so the answers are not checked.`);
@@ -263,14 +256,13 @@ function missingClaudeCode({ claudeCode }: Session): string {
         : 'Claude Code is not installed';
 }
 
-// The check sends code to Anthropic, so the user agrees first. An earlier yes covers it.
+// The check sends code to Anthropic, so the user agrees first.
 async function confirmReading({ agentRan, options }: Session): Promise<boolean> {
     if (agentRan || options.yes) return true;
     const message = 'Let Claude Code read the code to check your answers?';
     return (await p.confirm({ message })) === true;
 }
 
-// Claude Code edits the files of the user, so the user agrees first.
 async function confirmEdits(session: Session): Promise<boolean> {
     if (session.agentRan) return true;
     // flarenet undo works without git, but git diff shows the edits best on a clean tree.
@@ -285,7 +277,6 @@ async function confirmEdits(session: Session): Promise<boolean> {
     }
     const confirmed = await p.confirm({ message: 'Let Claude Code edit files to fix the issues?' });
     if (confirmed === true) return true;
-    // The lockfile step can have changed files already.
     p.outro(pc.dim(session.baseline ? 'Cancelled.' : 'Cancelled. No file was changed.'));
     return false;
 }
@@ -302,7 +293,6 @@ async function confirmWrite({ yes }: NormalizeOptions): Promise<boolean> {
     return false;
 }
 
-// Ends the run with a message and exit code 1, for scripts and CI.
 function stop(message: string, color: (text: string) => string = pc.yellow): void {
     p.outro(color(message));
     process.exitCode = 1;
@@ -331,7 +321,6 @@ async function fixIssues(
     }
 }
 
-// The undo command for the project, with its path when it is not the current folder.
 function undoCommandFor(projectPath: string): string {
     const relative = path.relative(process.cwd(), projectPath);
     if (!relative) return 'flarenet undo';

@@ -32,7 +32,6 @@ export function checkWorker({ project, commands }: ProjectFacts): CheckResult {
     return NOT_APPLICABLE;
 }
 
-// Covers BullMQ, Bull, Bee-Queue, Agenda and the NestJS wrappers.
 function findJobProcessor(source: SourceFile): number | null {
     const workers = localNames(source, 'bullmq', 'Worker');
     const usesBull = ['bull', 'bee-queue'].some((name) => localNames(source, name).length > 0);

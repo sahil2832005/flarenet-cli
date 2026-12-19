@@ -10,11 +10,10 @@ import type {
 } from '../types/fn-type-scan.js';
 
 const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
-// The same rule as health in flarenet.schema.json.
+// The same rule as in the FlareNet standard.
 export const HEALTH_PATH = /^\/[A-Za-z0-9/_.-]*$/;
 const DATABASES: string[] = ['postgres', 'mysql', 'mongodb'];
 
-/** The scan after the answers of the user. */
 export interface AnsweredScan {
     facts: ProjectFacts;
     env: FlarenetConfig['env'];
@@ -55,7 +54,6 @@ export function applyAnswers(
     for (const { env: name } of scan.facts.services) {
         if (name) delete scan.env[name];
     }
-    // An added database can bring a migrate command.
     const { worker } = scan.facts.commands;
     scan.facts.commands = detectCommands(facts.project, scan.facts.services);
     if (worker) scan.facts.commands.worker = worker;
@@ -72,12 +70,11 @@ export function fitsQuestion(question: Question, answer: string | string[]): boo
         );
     }
     if (typeof answer !== 'string') return false;
-    // The user can type a path that the code does not show, such as /api/v1/health.
     if (question.field === 'health') return HEALTH_PATH.test(answer);
     return question.options.includes(answer);
 }
 
-// Returns false when the answer does not fit the question, which leaves the question open.
+// Returns false when the answer does not fit, which leaves the question open.
 function applyAnswer(scan: AnsweredScan, question: Question, answer: string | string[]): boolean {
     if (!fitsQuestion(question, answer)) return false;
     if (Array.isArray(answer)) return applyNames(scan, answer);
@@ -104,7 +101,6 @@ function applyAnswer(scan: AnsweredScan, question: Question, answer: string | st
     }
 }
 
-// Covers names from the .env template and names that the code builds at runtime.
 function applyNames(scan: AnsweredScan, answer: string[]): boolean {
     for (const name of answer) {
         if (isPlatformName(name) || scan.env[name]) continue;
@@ -133,7 +129,6 @@ function applyService(
 ): boolean {
     const { services } = scan.facts;
 
-    // Which variable holds the URL.
     if (part === 'env') {
         if (!services.some(({ type }) => type === name)) return false;
         scan.facts.services = services.map((service) =>
@@ -145,12 +140,10 @@ function applyService(
         if (answer === 'no') scan.blocked.push('SQLite');
         return true;
     }
-    // Does the app need this service.
     if (name) {
         if (answer === 'yes') addService(scan, name as ServiceType, question.evidence?.yes);
         return true;
     }
-    // Which one of several databases.
     if (answer === 'sqlite') {
         scan.blocked.push('SQLite');
         return true;

@@ -3,7 +3,6 @@ import { isObject, isText } from './fn-util-json.js';
 
 const MAX_EXTENDS = 5;
 
-/** The TypeScript options that the scan uses. */
 export interface CompilerOptions {
     baseUrl?: string;
     paths?: Record<string, string[]>;
@@ -43,7 +42,6 @@ export function readCompilerOptions(
     ) as CompilerOptions;
 }
 
-// Leaves out values of the wrong type, so that a broken file does not stop the scan.
 function readOwnOptions({ compilerOptions }: Record<string, unknown>): CompilerOptions {
     if (!isObject(compilerOptions)) return {};
     const { paths: aliases, ...options } = compilerOptions;

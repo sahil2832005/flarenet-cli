@@ -40,7 +40,6 @@ export function checkMigrations(facts: ProjectFacts): CheckResult {
     return checkResult(issues, `Migrate command: ${commands.migrate}`);
 }
 
-// Covers synchronize: true in TypeORM and sequelize.sync().
 function findTableSync({ project }: ProjectFacts): Issue[] {
     const issues: Issue[] = [];
     for (const source of project.sources) {

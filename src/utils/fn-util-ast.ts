@@ -169,7 +169,6 @@ function importedName(item: ImportSpecifiers): ImportedName {
     return { local, imported: stringValue(item.imported) ?? nameOf(item.imported) };
 }
 
-// Covers export { a } from './a', export * from './a' and import a = require('./a').
 function reexportedModule(node: Node): string | null {
     switch (node.type) {
         case 'ExportNamedDeclaration':
@@ -188,7 +187,6 @@ function requiredModule(node: Node): string | null {
     return isImport ? stringValue(node.arguments[0]) : null;
 }
 
-// Covers const x = require('m'), const { x } = require('m') and require('m').x.
 function assignedNames(call: Node, parents: Map<Node, Node>): ImportedName[] {
     let imported = '*';
     let value: Node = call;

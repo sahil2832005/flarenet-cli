@@ -3,7 +3,6 @@ import type { Detection, EnvRead, Question, Service, ServiceType } from '../type
 import { importsModule, nameOf, stringValue } from '../utils/fn-util-ast.js';
 import { findImporter, hasDependency } from '../utils/fn-util-project.js';
 
-// Packages that only work with one service.
 const DRIVERS: Record<ServiceType, string[]> = {
     postgres: [
         'pg',
@@ -105,7 +104,6 @@ const DIALECTS: Record<string, ServiceType> = {
     mongodb: 'mongodb',
 };
 
-// The property that names the database, by library.
 const DIALECT_PROPERTIES: Array<{ module: string; property: string }> = [
     { module: 'typeorm', property: 'type' },
     { module: '@nestjs/typeorm', property: 'type' },
@@ -141,7 +139,6 @@ const SQL_LIBRARIES = [
     'kysely',
 ];
 
-// Lets the user of the app choose the database, such as DB_TYPE=mysql.
 const DATABASE_CHOICE =
     /^(\w+_)?(DB|DATABASE|TYPEORM|SEQUELIZE)_(TYPE|DIALECT|DRIVER|CLIENT|CONNECTION)$/;
 const DATABASE_TYPES: ServiceType[] = ['postgres', 'mysql', 'mongodb'];
@@ -300,7 +297,6 @@ function findLibraryDriver(project: Project): { type: ServiceType; file: string 
     return library && installed.length === 1 ? { type: installed[0], file: library.path } : null;
 }
 
-// Prefers the file that opens the connection over files that only use it.
 function findConnection(project: Project, drivers: string[]): SourceFile | undefined {
     const importers = project.sources.filter((source) =>
         drivers.some((driver) => importsModule(source, driver)),

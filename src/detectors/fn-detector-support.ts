@@ -34,7 +34,6 @@ const UNSUPPORTED_MODULES: Array<[name: string, modules: string[]]> = [
     ['Firebase', ['firebase-admin']],
 ];
 
-// The user can often connect their own server or cloud account.
 const EXTERNAL_MODULES: Array<[name: string, modules: string[]]> = [
     ['Memcached', ['memcached', 'memjs']],
     ['Amazon SQS', ['@aws-sdk/client-sqs', 'sqs-consumer', 'sqs-producer']],

@@ -23,10 +23,7 @@ import { loadProject } from './fn-scanner-project.js';
 // The longest name that npm allows.
 const MAX_PROJECT_NAME = 214;
 
-/**
- * Finds what a project needs, and checks it against the FlareNet standard.
- * Uses the answers saved in flarenet.json, unless other answers are given.
- */
+/** Scans a project, with the answers in flarenet.json unless others are given. */
 export async function scanProject(projectPath: string, answers?: Answers): Promise<ScanResult> {
     const project = await loadProject(projectPath);
     const envReads = findEnvReads(project);
@@ -90,7 +87,6 @@ async function readSavedAnswers(projectPath: string): Promise<Answers> {
     }
 }
 
-// Fills gaps with the values that the fixes of the open issues lead to.
 function buildConfig(facts: ProjectFacts, env: FlarenetConfig['env']): FlarenetConfig {
     const needs = facts.services.map(({ type, evidence }) => [
         type,

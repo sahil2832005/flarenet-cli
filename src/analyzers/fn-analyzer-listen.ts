@@ -32,7 +32,6 @@ export function checkListen({ servers, envReads, framework }: ProjectFacts): Che
 
 function needsHostVariable({ file, hostName }: ServerListen, envReads: EnvRead[]): boolean {
     const reads = envReads.filter(({ name }) => name === hostName);
-    // A schema in another file can give the variable a default.
     return reads.some((read) => read.file === file) && reads.every(({ optional }) => !optional);
 }
 

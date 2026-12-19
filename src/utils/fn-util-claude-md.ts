@@ -29,10 +29,7 @@ Do not edit \`flarenet.json\` by hand. After a change, run \`flarenet scan\` to 
 project and \`flarenet normalize\` to update the file.
 `.trim();
 
-/**
- * Adds the FlareNet rules to CLAUDE.md, or updates them.
- * The markers let a later run replace the rules and keep the rest of the file.
- */
+/** Adds or updates the FlareNet rules in CLAUDE.md, and keeps the rest of the file. */
 export async function writeClaudeRules(projectPath: string): Promise<void> {
     await refuseLink(projectPath, CLAUDE_FILE);
     const filePath = path.join(projectPath, CLAUDE_FILE);

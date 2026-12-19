@@ -34,7 +34,6 @@ function missingUrlIssue({ type, evidence }: Service, name: string): Issue {
     };
 }
 
-// FlareNet sets the standard name, so the app must read that one.
 function renameIssue({ type, evidence }: Service, current: string, name: string): Issue {
     const isPrisma = evidence.endsWith('.prisma');
     return {

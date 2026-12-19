@@ -9,7 +9,6 @@ const MAX_CONDITIONS = 10;
 const EXTENSIONS = ['', '.ts', '.js', '.mts', '.mjs', '.cts', '.cjs'];
 
 interface Alias {
-    /** Text before the "*", such as "@/". */
     prefix: string;
     suffix: string;
     targets: string[];
@@ -51,7 +50,6 @@ export function createResolver(
     };
 }
 
-// Aliases come from tsconfig.json, from "imports" in package.json and from module-alias.
 function readAliases(
     configs: Map<string, string>,
     pkg: PackageJson,
@@ -94,7 +92,6 @@ function isPackage(module: string, pkg: PackageJson): boolean {
     );
 }
 
-// Covers "#db": "./src/db.js" and "#db": { "default": "./dist/db.js" }.
 function findTargets(target: unknown, depth = 0): string[] {
     if (typeof target === 'string') return [target];
     if (!target || typeof target !== 'object' || depth > MAX_CONDITIONS) return [];

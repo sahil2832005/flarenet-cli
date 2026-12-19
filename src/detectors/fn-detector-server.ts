@@ -41,7 +41,6 @@ function toServer(project: Project, source: SourceFile, node: Node): ServerListe
     };
 }
 
-// Covers listen(port, host), listen({ port, host }) and variables with either.
 function listenArguments(source: SourceFile, args: Node[]): { port?: Node; host?: Node } {
     const first = resolveVariable(source, args[0]);
     if (first?.type === 'ObjectExpression') {
@@ -76,8 +75,6 @@ function configuredHost(project: Project, hostName: string): string | null {
     return /^host$/i.test(hostName) ? defaultHost(project) : null;
 }
 
-// Covers a config file with process.env.HOST || '127.0.0.1', and an environment schema with
-// HOST: z.string().default('127.0.0.1').
 function defaultHost(project: Project): string | null {
     for (const { nodes } of project.sources) {
         for (const node of nodes) {

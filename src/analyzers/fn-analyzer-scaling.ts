@@ -129,7 +129,6 @@ function isLocalUpload(source: SourceFile): (call: Call) => boolean {
         (names.includes(callee) && propertiesOf(options).has('dest'));
 }
 
-// Covers writeFile('public/a.png', data), file.mv(path) and the writes of an upload module.
 function isLocalFile(source: SourceFile): (call: Call) => boolean {
     const modules = FILE_MODULES.flatMap((name) => localNames(source, name));
 
@@ -144,8 +143,7 @@ function isLocalFile(source: SourceFile): (call: Call) => boolean {
     };
 }
 
-// The code of a path, with the code of the variables in it. Each variable counts once, because
-// names that repeat would make the work grow with every step.
+// Each variable counts once, because repeated names make the work grow with every step.
 function pathText(source: SourceFile, target: Node): string {
     const found = new Set([target]);
     const seen = new Set<string>();

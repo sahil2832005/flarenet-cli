@@ -21,10 +21,7 @@ export function namedManager(projectPath: string): PackageManager | null {
     return Object.values(LOCKFILES).find((item) => item === manager) ?? null;
 }
 
-/**
- * Keeps the lockfiles of one manager, and removes "packageManager" when it names another,
- * so that package.json and the lockfile agree. Returns the changed files.
- */
+/** Keeps the lockfiles of one manager, and makes package.json agree with them. */
 export async function keepManager(projectPath: string, keep: PackageManager): Promise<string[]> {
     const changed: string[] = [];
     for (const [manager, files] of findLockfiles(projectPath)) {

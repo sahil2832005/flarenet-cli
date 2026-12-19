@@ -68,7 +68,6 @@ function findFormat(value: string): string | null {
     return SECRET_FORMATS.find(({ re }) => re.test(value))?.name ?? null;
 }
 
-// Covers const x = '...', x = '...' and { x: '...' }.
 function assignedString(node: Node): { name: string; value: string } {
     switch (node.type) {
         case 'VariableDeclarator':

@@ -25,7 +25,6 @@ const DEPENDENCY_FIELDS = [
 // These replace packages anywhere in the tree, also ones that package.json does not name.
 const OVERRIDE_FIELDS = ['overrides', 'resolutions', 'pnpm'];
 
-/** What one run of Claude Code changed. */
 export interface AgentRun {
     changes: FileChange[];
     /** Protected files that Claude Code changed, which the CLI put back. */
@@ -71,7 +70,6 @@ export async function runAgent(result: ScanResult, before: Snapshot): Promise<Ag
     };
 }
 
-// The dependency fields as one text, so that two versions of package.json can be compared.
 function dependenciesOf(pkg: Record<string, unknown>): string {
     const fields = [...DEPENDENCY_FIELDS, ...OVERRIDE_FIELDS];
     return JSON.stringify(fields.map((field) => pkg[field] ?? null));
