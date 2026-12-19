@@ -144,16 +144,27 @@ function isLocalFile(source: SourceFile): (call: Call) => boolean {
     };
 }
 
-// The code of a path, with the code of the variables in it.
-function pathText(source: SourceFile, node: Node, depth = 0): string {
-    const text = source.content.slice(node.start ?? 0, node.end ?? 0);
-    if (depth >= MAX_PATH_DEPTH) return text;
-    const names = [...descendants(node)].map((item) => item.type === 'Identifier' && item.name);
-    const values = source.nodes.flatMap((item) => {
-        if (item.type !== 'VariableDeclarator' || item.id.type !== 'Identifier') return [];
-        return item.init && names.includes(item.id.name) ? [item.init] : [];
-    });
-    return [text, ...values.map((value) => pathText(source, value, depth + 1))].join(' ');
+// The code of a path, with the code of the variables in it. Each variable counts once, because
+// names that repeat would make the work grow with every step.
+function pathText(source: SourceFile, target: Node): string {
+    const found = new Set([target]);
+    const seen = new Set<string>();
+    let nodes = [target];
+    for (let depth = 0; depth < MAX_PATH_DEPTH; depth++) {
+        const names = new Set(nodes.flatMap(identifiersIn).filter((name) => !seen.has(name)));
+        if (names.size === 0) break;
+        names.forEach((name) => seen.add(name));
+        nodes = source.nodes.flatMap((item) => {
+            if (item.type !== 'VariableDeclarator' || item.id.type !== 'Identifier') return [];
+            return item.init && names.has(item.id.name) ? [item.init] : [];
+        });
+        nodes.forEach((node) => found.add(node));
+    }
+    return [...found].map(({ start, end }) => source.content.slice(start ?? 0, end ?? 0)).join(' ');
+}
+
+function identifiersIn(node: Node): string[] {
+    return [...descendants(node)].flatMap((item) => (item.type === 'Identifier' ? item.name : []));
 }
 
 function isCronJob(source: SourceFile): (call: Call) => boolean {

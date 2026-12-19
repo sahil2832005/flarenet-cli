@@ -60,12 +60,13 @@ export async function loadProject(projectPath: string): Promise<Project> {
     }
 
     const processes = findProcesses(pkg, configs);
+    const packageDirs = findPackageDirs(files);
     const processDirs = findProcessDirs(processes, files);
     const sources: SourceFile[] = [];
     const unreadable: UnreadableFile[] = [];
     for (const file of files) {
         const isSource =
-            isProductionSource(file, files) ||
+            isProductionSource(file, packageDirs) ||
             isEntryScript(file, processes) ||
             isInProcessDir(file, processDirs);
         if (!isSource) continue;
@@ -170,13 +171,13 @@ async function listAllFiles(projectPath: string): Promise<string[]> {
     });
 }
 
-function isProductionSource(file: string, files: string[]): boolean {
+function isProductionSource(file: string, packageDirs: Set<string>): boolean {
     return (
         SOURCE_FILE.test(file) &&
         !NON_PRODUCTION_DIRS.test(file) &&
         !NON_PRODUCTION_FILES.test(file) &&
         !TOOL_CONFIG.test(file) &&
-        !isInNestedPackage(file, files)
+        !isInNestedPackage(file, packageDirs)
     );
 }
 
@@ -204,9 +205,13 @@ function isInProcessDir(file: string, dirs: string[]): boolean {
     );
 }
 
-function isInNestedPackage(file: string, files: string[]): boolean {
+// Folders with their own package.json, such as packages/web.
+function findPackageDirs(files: string[]): Set<string> {
+    const names = files.filter((file) => file.endsWith('/package.json'));
+    return new Set(names.map((file) => path.posix.dirname(file)));
+}
+
+function isInNestedPackage(file: string, packageDirs: Set<string>): boolean {
     const dirs = file.split('/').slice(0, -1);
-    return dirs.some((_dir, index) =>
-        files.includes(`${dirs.slice(0, index + 1).join('/')}/package.json`),
-    );
+    return dirs.some((_dir, index) => packageDirs.has(dirs.slice(0, index + 1).join('/')));
 }

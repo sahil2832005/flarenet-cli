@@ -67,10 +67,12 @@ describe('runAgent', () => {
             '.claude/settings.json',
             '.github/workflows/a.yml',
             '.husky/pre-commit',
+            '.gitlab-ci.yml',
             '.mcp.json',
             '.npmrc',
             '.vscode/tasks.json',
             'CLAUDE.md',
+            'Jenkinsfile',
             'certs/a.key',
             'packages/b/.VSCODE/settings.json',
         ];
@@ -95,6 +97,23 @@ describe('runAgent', () => {
 
         expect(run.newPackages).toEqual(['made-up']);
         expect(run.installScripts).toEqual(['postinstall']);
+    });
+
+    test('names a known package that now comes from another place', async () => {
+        const before = { dependencies: { express: '^5.0.0', cors: '^2.8.0', debug: 'npm:d@1' } };
+        const root = await createProject({ 'package.json': JSON.stringify(before) });
+        const run = await runWith(root, async () => {
+            const express = 'https://example.com/express.tgz';
+            const dependencies = { express, cors: '^2.8.5', debug: 'npm:d@1' };
+            const after = { dependencies, overrides: { qs: 'npm:made-up@1' } };
+            await fs.writeJson(path.join(root, 'package.json'), after);
+        });
+
+        expect(run.newPackages).toEqual([
+            'express (https://example.com/express.tgz)',
+            '"overrides" in package.json',
+        ]);
+        expect(run.dependenciesChanged).toBe(true);
     });
 
     test.each([

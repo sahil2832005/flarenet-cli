@@ -17,6 +17,8 @@ export const PROGRAM_ENV = {
     GIT_CONFIG_VALUE_1: 'explicit',
     GIT_OPTIONAL_LOCKS: '0',
     GIT_NO_LAZY_FETCH: '1',
+    // Older git does not know the line above, and a fetch can run a command of .git/config.
+    GIT_ALLOW_PROTOCOL: 'none',
 };
 
 /**

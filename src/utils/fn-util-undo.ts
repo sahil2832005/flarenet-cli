@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import fs from 'fs-extra';
 import os from 'node:os';
 import path from 'node:path';
-import { isBehindLink } from './fn-util-safe-file.js';
+import { leavesProject } from './fn-util-safe-file.js';
 import {
     findChanges,
     hashFile,
@@ -111,27 +111,33 @@ export async function readUndo(
 export async function findEditedSince(record: UndoRecord): Promise<string[]> {
     const edited: string[] = [];
     for (const { file, after } of record.files) {
-        const fullPath = insideProject(record.projectPath, file);
-        if (fullPath && (await hashFile(fullPath)) !== after) edited.push(file);
+        if (leavesProject(record.projectPath, file)) continue;
+        if ((await hashFile(path.join(record.projectPath, file))) !== after) edited.push(file);
     }
     return edited;
 }
 
-/** Puts every file back as it was before the run. Returns the files it could not put back. */
+/**
+ * Puts every file back as it was before the run. Returns the files it could not put back, and
+ * keeps their copies, so that undo can run again.
+ */
 export async function applyUndo(record: UndoRecord, home = os.homedir()): Promise<string[]> {
     const dir = recordDir(record.projectPath, home);
-    const missing: string[] = [];
-    for (const { file, kind, kept } of record.files) {
-        const fullPath = insideProject(record.projectPath, file);
-        if (!fullPath || !kept) {
-            missing.push(file);
+    const missing: UndoFile[] = [];
+    for (const item of record.files) {
+        const { file, kind, kept } = item;
+        if (!kept || leavesProject(record.projectPath, file)) {
+            missing.push(item);
             continue;
         }
+        const fullPath = path.join(record.projectPath, file);
         if (kind === 'created') await fs.remove(fullPath);
         else await fs.copy(copyOf(dir, file), fullPath, { overwrite: true });
     }
-    await fs.remove(dir);
-    return missing;
+    const left = missing.filter(({ kept }) => kept);
+    if (left.length === 0) await fs.remove(dir);
+    else await fs.outputJson(path.join(dir, RECORD_FILE), { ...record, files: left });
+    return missing.map(({ file }) => file);
 }
 
 async function listUndoFiles(
@@ -179,12 +185,4 @@ function recordDir(projectPath: string, home: string): string {
     const key = process.platform === 'win32' ? resolved.toLowerCase() : resolved;
     const id = createHash('sha256').update(key).digest('hex').slice(0, 16);
     return path.join(home, '.flarenet', 'undo', id);
-}
-
-// The record is a file on disk, so a path in it must not leave the project. After the run, a
-// folder of the project can have become a link to another place.
-function insideProject(projectPath: string, file: string): string | null {
-    const fullPath = path.resolve(projectPath, file);
-    const isInside = fullPath.startsWith(path.resolve(projectPath) + path.sep);
-    return isInside && !isBehindLink(projectPath, file) ? fullPath : null;
 }

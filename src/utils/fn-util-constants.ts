@@ -3,21 +3,22 @@ import { nameOf, propertiesOf, stringValue, unwrap } from './fn-util-ast.js';
 import type { Node } from './fn-util-ast.js';
 
 const MAX_DEPTH = 8;
+// A path has a few parts. More steps mean code that is made to keep the scan busy.
+const MAX_STEPS = 1_000;
 
 /** Returns the text of an expression, or null when the code does not show it. */
 export type TextReader = (source: SourceFile, node: Node | null | undefined) => string | null;
 
-interface Constant {
-    source: SourceFile;
-    value: Node;
-}
-
 /** Creates a reader that follows constants, such as ROUTES.HEALTH, in every file. */
 export function createTextReader(sources: SourceFile[]): TextReader {
-    const constants = new Map<string, Constant[]>();
+    const constants = new Map<string, Map<SourceFile, Node[]>>();
     const add = (name: string, source: SourceFile, node: Node, depth = 0) => {
         const value = unwrap(node);
-        constants.set(name, [...(constants.get(name) ?? []), { source, value }]);
+        const files = constants.get(name) ?? new Map<SourceFile, Node[]>();
+        constants.set(name, files);
+        const values = files.get(source);
+        if (values) values.push(value);
+        else files.set(source, [value]);
         if (depth > MAX_DEPTH) return;
         for (const [key, child] of propertiesOf(value)) {
             add(`${name}.${key}`, source, child, depth + 1);
@@ -37,27 +38,40 @@ export function createTextReader(sources: SourceFile[]): TextReader {
         }
     }
 
-    const read = (source: SourceFile, node: Node | null | undefined, depth = 0): string | null => {
+    const read = (
+        source: SourceFile,
+        node: Node | null | undefined,
+        limit = { steps: MAX_STEPS },
+        depth = 0,
+    ): string | null => {
         const value = node && unwrap(node);
-        if (!value || depth > MAX_DEPTH) return null;
+        if (!value || depth > MAX_DEPTH || limit.steps-- <= 0) return null;
 
         const parts = partsOf(value);
         if (parts) {
-            const texts = parts.map((part) =>
-                typeof part === 'string' ? part : read(source, part, depth + 1),
-            );
-            return texts.includes(null) ? null : texts.join('');
+            let joined = '';
+            for (const part of parts) {
+                const text = typeof part === 'string' ? part : read(source, part, limit, depth + 1);
+                if (text === null) return null;
+                joined += text;
+            }
+            return joined;
         }
 
-        const found = constants.get(nameOf(value)) ?? [];
-        const sameFile = found.filter((item) => item.source === source);
-        const texts = (sameFile.length > 0 ? sameFile : found).map((item) =>
-            item.value === value ? null : read(item.source, item.value, depth + 1),
-        );
-        // Two different values for one name do not give a certain answer.
-        return new Set(texts).size === 1 ? texts[0] : null;
+        const files = constants.get(nameOf(value)) ?? new Map<SourceFile, Node[]>();
+        const own = files.get(source);
+        let answer: string | null = null;
+        for (const [file, items] of own ? [[source, own] as const] : files) {
+            for (const item of items) {
+                const text = item === value ? null : read(file, item, limit, depth + 1);
+                // Two different values for one name do not give a certain answer.
+                if (text === null || (answer !== null && text !== answer)) return null;
+                answer = text;
+            }
+        }
+        return answer;
     };
-    return read;
+    return (source, node) => read(source, node);
 }
 
 // Splits 'text', `${a}/b` and a + '/b' into their parts.
