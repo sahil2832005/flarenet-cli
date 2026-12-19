@@ -52,6 +52,29 @@ describe('undo', () => {
         expect(await readUndo(root, home)).toBeNull();
     });
 
+    test('a changed record cannot write or delete outside the project', async () => {
+        const { home, root } = await projectAfterRun();
+        const other = await createProject({ 'mine.txt': 'mine' });
+        const record = (await readUndo(root, home))!;
+        const file = path.relative(root, path.join(other, 'mine.txt'));
+        const outside = { file, kind: 'created' as const, after: null, kept: true };
+
+        expect(await applyUndo({ ...record, files: [outside] }, home)).toEqual([file]);
+        expect(await read(other, 'mine.txt')).toBe('mine');
+    });
+
+    test('never copies files with secrets out of the project', async () => {
+        const home = await createProject();
+        const root = await createProject({ '.env': 'A=1', 'a.pem': 'key', 'index.js': '' });
+        await startUndo(await takeSnapshot(root), home);
+
+        const copies = await fs.readdir(home, { recursive: true });
+        const names = copies.map((file) => path.basename(String(file)));
+        expect(names).toContain('index.js');
+        expect(names).not.toContain('.env');
+        expect(names).not.toContain('a.pem');
+    });
+
     test('finds the files changed again after the run', async () => {
         const { home, root } = await projectAfterRun();
         await fs.writeFile(path.join(root, 'index.js'), 'edited by the user\n');

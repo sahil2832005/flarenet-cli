@@ -1,4 +1,3 @@
-import { execa } from 'execa';
 import fs from 'fs-extra';
 import { glob } from 'glob';
 import path from 'node:path';
@@ -10,6 +9,8 @@ import type {
     UnreadableFile,
 } from '../types/fn-type-project.js';
 import { parseSource } from '../utils/fn-util-ast.js';
+import { runGit } from '../utils/fn-util-git.js';
+import { isObject, isText } from '../utils/fn-util-json.js';
 import { findProcesses } from './fn-scanner-processes.js';
 import { selectReachable } from './fn-scanner-reachable.js';
 import { createResolver } from './fn-scanner-resolver.js';
@@ -28,6 +29,20 @@ const NON_PRODUCTION_FILES = /(\.(test|spec|e2e-spec|stories|bench)\.|(^|\/)seed
 
 // Settings of build and test tools. Drizzle and Prisma describe the database.
 const TOOL_CONFIG = /^(?!drizzle|prisma)[^/]+\.config\.([\w-]+\.)?[mc]?[jt]s$/;
+
+// Fields of package.json that hold a text, and fields that hold texts by name.
+const TEXT_FIELDS = ['name', 'main', 'type', 'packageManager'];
+const TEXT_MAP_FIELDS = [
+    'scripts',
+    'engines',
+    'volta',
+    'prisma',
+    '_moduleAliases',
+    'dependencies',
+    'devDependencies',
+    'peerDependencies',
+    'optionalDependencies',
+];
 
 /** Reads a project from disk. All checks work on the result. */
 export async function loadProject(projectPath: string): Promise<Project> {
@@ -99,11 +114,24 @@ function isUsed(project: Project, file: string): boolean {
 }
 
 async function readPackage(pkgPath: string): Promise<PackageJson> {
+    let content: unknown;
     try {
-        return (await fs.readJson(pkgPath)) as PackageJson;
+        content = await fs.readJson(pkgPath);
     } catch {
         throw new Error('package.json is not valid JSON.');
     }
+    if (!isObject(content)) throw new Error('package.json does not contain a JSON object.');
+    return Object.fromEntries(Object.entries(content).flatMap(readField));
+}
+
+// Leaves out values of the wrong type, such as a number as a script.
+function readField([name, value]: [string, unknown]): Array<[string, unknown]> {
+    if (TEXT_FIELDS.includes(name)) return isText(value) ? [[name, value]] : [];
+    if (name === 'imports') return isObject(value) ? [[name, value]] : [];
+    if (!TEXT_MAP_FIELDS.includes(name)) return [[name, value]];
+    if (!isObject(value)) return [];
+    const texts = Object.entries(value).filter(([, item]) => isText(item));
+    return [[name, Object.fromEntries(texts)]];
 }
 
 async function listFiles(projectPath: string): Promise<string[]> {
@@ -121,9 +149,8 @@ async function listGitFiles(projectPath: string): Promise<string[] | null> {
 }
 
 async function gitFiles(projectPath: string, options: string[]): Promise<string[] | null> {
-    const args = ['-c', 'core.fsmonitor=false', 'ls-files', '-z', ...options];
-    const { exitCode, stdout } = await execa('git', args, { cwd: projectPath, reject: false });
-    return exitCode === 0 ? stdout.split('\0').filter(Boolean) : null;
+    const output = await runGit(projectPath, ['ls-files', '-z', ...options]);
+    return output === null ? null : output.split('\0').filter(Boolean);
 }
 
 async function listAllFiles(projectPath: string): Promise<string[]> {

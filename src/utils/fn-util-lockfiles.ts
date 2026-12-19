@@ -2,6 +2,7 @@ import fs from 'fs-extra';
 import path from 'node:path';
 import { LOCKFILES } from '../detectors/fn-detector-runtime.js';
 import type { PackageManager } from '../types/fn-type-scan.js';
+import { writeInProject } from './fn-util-write.js';
 
 /** The lockfiles in the project root, by package manager. */
 export function findLockfiles(projectPath: string): Map<PackageManager, string[]> {
@@ -34,11 +35,10 @@ export async function keepManager(projectPath: string, keep: PackageManager): Pr
 
     const named = namedManager(projectPath);
     if (named && named !== keep) {
-        const file = path.join(projectPath, 'package.json');
-        const text = await fs.readFile(file, 'utf-8');
+        const text = await fs.readFile(path.join(projectPath, 'package.json'), 'utf-8');
         const pkg = JSON.parse(text) as Record<string, unknown>;
         delete pkg.packageManager;
-        await fs.writeFile(file, formatLike(text, pkg));
+        await writeInProject(projectPath, 'package.json', formatLike(text, pkg));
         changed.push('package.json');
     }
     return changed;

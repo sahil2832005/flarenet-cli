@@ -10,7 +10,7 @@ const SETTINGS_FILE = /^(src\/)?config\/(default|production)\.(json|ya?ml|[cm]?j
 const CUSTOM_VARIABLES = /^(src\/)?config\/custom-environment-variables\.(json|ya?ml)$/;
 const TEMPLATE_FILE = /\.(example|sample|template|dist|test|testing|ci)$/;
 const SECRET_LINE =
-    /^\s*\w*(SECRET|PASSWORD|TOKEN|PRIVATE_KEY|API_KEY|ACCESS_KEY)\w*[ \t]*=[ \t]*\S{6,}/m;
+    /^[ \t]*\w*(SECRET|PASSWORD|TOKEN|PRIVATE_KEY|API_KEY|ACCESS_KEY)\w*[ \t]*=[ \t]*\S{6,}/m;
 
 /** Rules 5 and 6: settings come from the environment, not from a committed .env file. */
 export function checkDotenv({ project }: ProjectFacts): CheckResult {

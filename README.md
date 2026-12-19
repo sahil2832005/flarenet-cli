@@ -1,6 +1,6 @@
 # FlareNet CLI
 
-Prepares a Node.js backend for FlareNet. The CLI finds deployment problems in a project, and Claude Code fixes them on your own Claude plan.
+Prepares a Node.js backend for FlareNet. The CLI finds deployment problems in a project, and your own Claude Code fixes them.
 
 ## How it works
 
@@ -11,7 +11,7 @@ Prepares a Node.js backend for FlareNet. The CLI finds deployment problems in a 
 ## Requirements
 
 - Node.js 22 or later
-- For `normalize`: Claude Code, logged in to a Claude plan
+- For `normalize`: Claude Code 2.1.251 or later, signed in with your own account, such as a Claude Pro or Max plan. Older versions have known security holes.
 
 ## Setup
 
@@ -27,10 +27,11 @@ npm link
 
 `npm link` makes the `flarenet` command available in every folder.
 
-Connect Claude Code:
+Prepare Claude Code:
 
 1. Install it with the official installer: `irm https://claude.ai/install.ps1 | iex` on Windows, or `curl -fsSL https://claude.ai/install.sh | bash` on macOS and Linux.
-2. Run `flarenet connect`. It checks that Claude Code is installed and logged in, and offers to log in when it is not.
+2. Open it with `claude` and sign in.
+3. Run `flarenet connect` to check that it is ready.
 
 ## Commands
 
@@ -93,9 +94,9 @@ flarenet normalize [path]
 
 Claude Code works with limits that the CLI sets:
 
-- It can read and edit the files of the project, and nothing outside it.
-- It cannot run commands, so it never installs packages or runs the code. When it changes the dependencies in `package.json`, the CLI tells you to run the install and commit the lockfile.
-- It cannot change `flarenet.json`, `.env` files, lockfiles or `.github/`. The CLI puts them back, even when the run fails. `.env.example` can change. When a fix renames a variable, the CLI names the `.env` and `.github/` files that you must update.
+- It can read and edit the files of the project, and nothing outside it. It cannot read files that usually hold secrets: `.env`, `.npmrc`, `.pem`, `.key`, `.p12` and `.pfx`.
+- It cannot run commands, so it never installs packages or runs the code. When it changes the dependencies in `package.json`, the CLI tells you to run the install and commit the lockfile. It also names each new package and each script that an install would run.
+- It cannot change `flarenet.json`, files with secrets, lockfiles, or files that make an editor, git or CI run code, such as `.vscode/`, `.husky/`, `.claude/` and `.github/`. The CLI puts them back, even when the run fails. `.env.example` can change. When a fix renames a variable, the CLI names the `.env` and `.github/` files that you must update.
 - The settings and hooks of the project are not loaded.
 
 Before the first change, the CLI keeps a copy of the project files outside the project, in `~/.flarenet/undo/`. After the run, only the copies of changed files stay there. `flarenet undo` puts back every file that the run changed, also without git.
@@ -117,7 +118,8 @@ Without a terminal, such as in CI, the CLI cannot ask. It uses the saved answers
 Before you run it:
 
 - Commit your work, so that `git diff` shows only the changes of the run.
-- Move secrets out of the project folder. Claude Code can read every file, including `.env`, and sends what it reads to Anthropic.
+- Remove secrets from other files, such as `docker-compose.yml`. Claude Code can read those, and sends what it reads to Anthropic.
+- Use it only on code that you trust. Read the changes with `git diff` before you install or start the app.
 
 ### undo
 
@@ -127,7 +129,7 @@ Puts back the files that the last `normalize` run changed: lockfiles it deleted,
 flarenet undo [path]
 ```
 
-When you changed one of those files after the run, the CLI lists it and asks first, because undo overwrites the change. Files larger than 1 MB have no copy, except lockfiles: put them back with git. `.env` files are never copied out of the project. When the CLI itself is killed during a run, check them by hand.
+When you changed one of those files after the run, the CLI lists it and asks first, because undo overwrites the change. Files larger than 1 MB have no copy, except lockfiles: put them back with git. Files with secrets are never copied out of the project. When the CLI itself is killed during a run, check them by hand.
 
 | Option | Description |
 |---|---|
@@ -135,7 +137,7 @@ When you changed one of those files after the run, the CLI lists it and asks fir
 
 ### connect
 
-Checks that Claude Code is installed and logged in, and shows the plan. It offers to log in when it is not. The email and organization of the account are not read.
+Checks that Claude Code is installed and signed in, and shows which account it runs on.
 
 ```bash
 flarenet connect
@@ -143,18 +145,25 @@ flarenet connect
 
 ### setup
 
-Adds the FlareNet rules to the instruction files of your IDE.
+Adds the FlareNet rules to `CLAUDE.md`, so that Claude Code keeps to them in later work.
 
 ```bash
-flarenet setup [path] --all
+flarenet setup [path]
 ```
 
-| Option | File |
-|---|---|
-| `--cursor` | `.cursor/rules/flarenet.mdc` |
-| `--claude` | `CLAUDE.md` |
-| `--copilot` | `.github/copilot-instructions.md` |
-| `--windsurf` | `.windsurfrules` |
+## Claude Code and your account
+
+- The CLI runs the Claude Code that you installed, unchanged. It does not include a copy.
+- You sign in to Claude Code yourself. The CLI never starts a login, and never asks for or stores your Claude password, token or API key.
+- Anthropic counts the use on your account, with the limits of your plan. FlareNet does not sell or resell it.
+- Claude Code also uses an API key when you set one, such as `ANTHROPIC_API_KEY`. Anthropic bills a key per use, also when you have a plan. The CLI shows which one is in use before a run.
+- The code that Claude Code reads goes to Anthropic, or to the cloud provider that you set up. With a Free, Pro, Max or Ultra plan, Anthropic can train models with it when you allow that in your [privacy settings](https://claude.ai/settings/data-privacy-controls). Check the setting before you use company code.
+- A personal plan is for your own use. In CI, use an Anthropic API key.
+- FlareNet is a separate product. Anthropic did not build it and does not endorse it.
+
+## Security
+
+See [SECURITY.md](SECURITY.md) for what the CLI protects against, how that is tested, and how to report a problem.
 
 ## Rules
 

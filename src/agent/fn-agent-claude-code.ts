@@ -2,8 +2,10 @@ import { execa } from 'execa';
 import fs from 'fs-extra';
 import os from 'node:os';
 import path from 'node:path';
+import semver from 'semver';
 import type { AgentStep, StepHandler } from '../types/fn-type-agent.js';
-import { hasCommand } from '../utils/fn-util-command.js';
+import { findProgram, PROGRAM_ENV } from '../utils/fn-util-program.js';
+import { listSecretNames } from '../utils/fn-util-snapshot.js';
 
 const REVIEW_TIMEOUT_MS = 300_000;
 const FIX_TIMEOUT_MS = 1_200_000;
@@ -12,6 +14,11 @@ const STOP_SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP'] as const;
 const READ_TOOLS = ['Read', 'Glob', 'Grep'];
 // No tool runs commands, so Claude Code never installs or runs the code of the project.
 const EDIT_TOOLS = [...READ_TOOLS, 'Edit', 'Write'];
+const PERSONAL_PLANS = ['free', 'pro', 'max', 'ultra'];
+const PRIVACY_SETTINGS = 'https://claude.ai/settings/data-privacy-controls';
+
+/** Older versions have known security holes that a project can use, or no --restricted. */
+export const MIN_CLAUDE_CODE = '2.1.251';
 
 /** What Claude Code may do: only read the project, or also edit its files. */
 type Access = 'read' | 'edit';
@@ -23,11 +30,16 @@ export const INSTALL_COMMAND =
         : 'curl -fsSL https://claude.ai/install.sh | bash';
 
 export interface ClaudeCodeStatus {
-    /** The command that runs Claude Code, or null when it is not installed. */
+    /** Full path of Claude Code, or null when it is not installed. */
     command: string | null;
+    /** True when it is older than the CLI accepts. The login is then not checked. */
+    outdated?: boolean;
+    /** True for every way to sign in that Claude Code supports. The CLI does not choose one. */
     loggedIn: boolean;
     /** Plan of the account, such as "pro". The email and organization are never read. */
     plan?: string;
+    /** Where an API key comes from, such as ANTHROPIC_API_KEY. The key itself is never read. */
+    apiKeySource?: string;
 }
 
 interface ClaudeCodeReply {
@@ -51,40 +63,61 @@ interface ContentBlock {
     content?: unknown;
 }
 
-/** Finds the claude command: on PATH, or where the official installer puts it. */
+/** Finds Claude Code: on PATH, or where the official installer puts it. */
 export function findClaudeCode(home = os.homedir()): string | null {
-    if (hasCommand('claude')) return 'claude';
+    const installed = findProgram('claude');
+    if (installed) return installed;
     // A new install is on PATH only in a new terminal.
     const binary = process.platform === 'win32' ? 'claude.exe' : 'claude';
     const file = path.join(home, '.local', 'bin', binary);
     return fs.existsSync(file) ? file : null;
 }
 
-/** Checks that Claude Code is installed and logged in to an account. */
+/** Checks that Claude Code is installed, recent and signed in. */
 export async function checkClaudeCode(): Promise<ClaudeCodeStatus> {
     const command = findClaudeCode();
     if (!command) return { command: null, loggedIn: false };
 
-    const { stdout } = await execa(command, ['auth', 'status', '--json'], {
-        reject: false,
-        timeout: STATUS_TIMEOUT_MS,
-    });
-    const status = parseJson(stdout) as { loggedIn?: unknown; subscriptionType?: unknown } | null;
-    const plan = status?.subscriptionType;
+    const version = semver.coerce(await runStatus(command, ['--version']));
+    if (!version || semver.lt(version, MIN_CLAUDE_CODE)) {
+        return { command, outdated: true, loggedIn: false };
+    }
+    const reply = await runStatus(command, ['--restricted', 'auth', 'status', '--json']);
+    const status = parseJson(reply) as Record<string, unknown> | null;
+    const { subscriptionType: plan, apiKeySource } = status ?? {};
     return {
         command,
         loggedIn: status?.loggedIn === true,
         ...(typeof plan === 'string' && { plan }),
+        ...(typeof apiKeySource === 'string' && { apiKeySource }),
     };
 }
 
-/** Runs the login of Claude Code in this terminal. Returns true when it succeeds. */
-export async function loginClaudeCode(command: string): Promise<boolean> {
-    const { exitCode } = await execa(command, ['auth', 'login'], {
-        stdio: 'inherit',
-        reject: false,
-    });
-    return exitCode === 0;
+// Runs in the home folder, because a project can have settings that change the answer.
+async function runStatus(command: string, args: string[]): Promise<string> {
+    const options = { cwd: os.homedir(), env: PROGRAM_ENV, timeout: STATUS_TIMEOUT_MS };
+    const { stdout } = await execa(command, args, { ...options, reject: false });
+    return stdout ?? '';
+}
+
+/** Says which account pays for a run. Claude Code uses an API key before the plan. */
+export function accountOf({ plan, apiKeySource }: ClaudeCodeStatus): string {
+    if (apiKeySource) return `your API key (${apiKeySource}), which Anthropic bills per use`;
+    return plan ? `your Claude ${plan} plan` : 'your Claude Code account';
+}
+
+/** Returns true for a plan of one person, and false when an API key is used instead. */
+export function isPersonalPlan({ plan = '', apiKeySource }: ClaudeCodeStatus): boolean {
+    return !apiKeySource && PERSONAL_PLANS.includes(plan);
+}
+
+/** Says where the code of the project goes during a run. */
+export function dataNoticeOf(status: ClaudeCodeStatus): string {
+    const { plan, apiKeySource } = status;
+    const receiver = plan || apiKeySource ? 'Anthropic' : 'Anthropic or your cloud provider';
+    const notice = `It sends the code that it reads to ${receiver}. It cannot read .env and key files.`;
+    if (!isPersonalPlan(status)) return notice;
+    return `${notice}\nAnthropic can train models with it, when you allow that in your settings:\n${PRIVACY_SETTINGS}`;
 }
 
 /** Asks Claude Code about a project, read-only. Returns its answer in the given JSON form. */
@@ -93,11 +126,17 @@ export async function askClaudeCode(
     prompt: string,
     schema: object,
 ): Promise<unknown> {
-    const args = [...optionsFor('read'), '--output-format', 'json'];
+    const args = [...(await optionsFor('read', projectPath)), '--output-format', 'json'];
     const { stdout, stderr, exitCode, timedOut } = await execa(
         requireClaudeCode(),
         [...args, '--json-schema', JSON.stringify(schema)],
-        { cwd: projectPath, input: prompt, timeout: REVIEW_TIMEOUT_MS, reject: false },
+        {
+            cwd: projectPath,
+            env: PROGRAM_ENV,
+            input: prompt,
+            timeout: REVIEW_TIMEOUT_MS,
+            reject: false,
+        },
     );
     if (timedOut) throw new Error(`Claude Code took longer than ${REVIEW_TIMEOUT_MS / 1000}s`);
 
@@ -114,9 +153,11 @@ export async function editWithClaudeCode(
     prompt: string,
     onStep: StepHandler,
 ): Promise<void> {
-    const args = [...optionsFor('edit'), '--output-format', 'stream-json', '--verbose'];
+    const options = await optionsFor('edit', projectPath);
+    const args = [...options, '--output-format', 'stream-json', '--verbose'];
     const run = execa(requireClaudeCode(), args, {
         cwd: projectPath,
+        env: PROGRAM_ENV,
         input: prompt,
         reject: false,
     });
@@ -154,16 +195,18 @@ export async function editWithClaudeCode(
 
 // On Windows, claude can be a script that starts the real process, which kill() would leave.
 async function stopProcess(run: { pid?: number; kill: () => boolean }): Promise<void> {
-    if (process.platform === 'win32' && run.pid) {
-        await execa('taskkill', ['/pid', String(run.pid), '/T', '/F'], { reject: false });
+    const taskkill = process.platform === 'win32' && findProgram('taskkill');
+    if (taskkill && run.pid) {
+        await execa(taskkill, ['/pid', String(run.pid), '/T', '/F'], { reject: false });
     }
     run.kill();
 }
 
 // --restricted also ignores the settings and hooks of the project, and keeps the file tools
 // inside it. dontAsk refuses every tool that is not allowed here.
-function optionsFor(access: Access): string[] {
+async function optionsFor(access: Access, projectPath: string): Promise<string[]> {
     const tools = access === 'read' ? READ_TOOLS : EDIT_TOOLS;
+    const hidden = (await listSecretNames(projectPath)).map(asPattern);
     return [
         '-p',
         '--restricted',
@@ -171,11 +214,18 @@ function optionsFor(access: Access): string[] {
         tools.join(','),
         '--allowedTools',
         ...tools,
+        '--disallowedTools',
+        ...hidden.map((name) => `Read(**/${name})`),
         '--strict-mcp-config',
         '--permission-mode',
         'dontAsk',
         '--no-session-persistence',
     ];
+}
+
+// Other characters can have a meaning in a rule, such as the brackets in ".env (copy)".
+function asPattern(name: string): string {
+    return name.replace(/[^\w.*-]/g, '?');
 }
 
 function requireClaudeCode(): string {
@@ -185,10 +235,6 @@ function requireClaudeCode(): string {
 }
 
 function failure(reply: ClaudeCodeReply | null, stderr: string, exitCode?: number): Error {
-    // Older versions do not know the options that limit the tools.
-    if (/unknown option/i.test(stderr)) {
-        return new Error('Claude Code is too old. Update it with: claude update');
-    }
     const reason = reply?.result ?? (stderr.trim() || `exit code ${exitCode}`);
     return new Error(`Claude Code did not answer: ${reason}`);
 }

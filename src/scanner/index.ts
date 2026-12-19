@@ -16,6 +16,7 @@ import {
 } from '../detectors/fn-detector-support.js';
 import type { Answers, FlarenetConfig, ProjectFacts, ScanResult } from '../types/fn-type-scan.js';
 import { FLARENET_FILE } from '../utils/fn-util-flarenet-file.js';
+import { plainValue } from '../utils/fn-util-text.js';
 import { applyAnswers } from './fn-scanner-answers.js';
 import { loadProject } from './fn-scanner-project.js';
 
@@ -56,7 +57,8 @@ export async function scanProject(projectPath: string, answers?: Answers): Promi
     const config = buildConfig(facts, scan.env);
     if (Object.keys(scan.answers).length > 0) config.answers = scan.answers;
 
-    return {
+    // The names and texts come from the project, and the CLI prints them.
+    return plainValue({
         ...runAnalyzers(facts),
         projectName: project.pkg.name ?? path.basename(projectPath),
         framework,
@@ -71,7 +73,7 @@ export async function scanProject(projectPath: string, answers?: Answers): Promi
                 ...scan.blocked,
             ]),
         ],
-    };
+    });
 }
 
 // A missing or broken file has no answers. The CLI writes it again from the scan.

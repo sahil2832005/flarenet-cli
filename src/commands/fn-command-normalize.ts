@@ -1,18 +1,29 @@
 import * as p from '@clack/prompts';
 import { Command } from 'commander';
-import { execa } from 'execa';
 import path from 'node:path';
 import pc from 'picocolors';
-import { checkClaudeCode, type ClaudeCodeStatus } from '../agent/fn-agent-claude-code.js';
+import {
+    accountOf,
+    checkClaudeCode,
+    dataNoticeOf,
+    isPersonalPlan,
+    type ClaudeCodeStatus,
+} from '../agent/fn-agent-claude-code.js';
 import { reviewAnswers } from '../agent/fn-agent-review.js';
 import { runAgent, type AgentRun } from '../agent/index.js';
 import type { Answers, Issue, ScanResult } from '../types/fn-type-scan.js';
-import { displayChanges, displayEnvUpdate } from '../ui/fn-ui-agent-display.js';
+import {
+    displayChanges,
+    displayEnvUpdate,
+    displayInstallRisks,
+} from '../ui/fn-ui-agent-display.js';
 import { showBanner } from '../ui/fn-ui-banner.js';
 import { askAboutNotes, askQuestions } from '../ui/fn-ui-questions.js';
 import { showConfig, showResults } from '../ui/fn-ui-results.js';
+import { CLAUDE_FILE, writeClaudeRules } from '../utils/fn-util-claude-md.js';
 import { findEnvUpdate } from '../utils/fn-util-env-files.js';
 import { errorMessage, exitWithError } from '../utils/fn-util-error.js';
+import { hasUncommittedChanges } from '../utils/fn-util-git.js';
 import {
     FLARENET_FILE,
     findConfigBlocker,
@@ -20,7 +31,6 @@ import {
     writeFlarenetFile,
     type WriteOutcome,
 } from '../utils/fn-util-flarenet-file.js';
-import { IDE_CONFIG, IDE_TARGETS, setupIDE } from '../utils/fn-util-ide-setup.js';
 import { findLockfiles, keepManager, namedManager } from '../utils/fn-util-lockfiles.js';
 import { takeSnapshot, type Snapshot } from '../utils/fn-util-snapshot.js';
 import { isInteractive } from '../utils/fn-util-terminal.js';
@@ -98,7 +108,9 @@ async function runNormalize(projectPath: string, options: NormalizeOptions): Pro
     const outcome = await writeConfig(session.projectPath, result);
     // Undo then also takes back flarenet.json, which describes the changed code.
     if (session.baseline) await saveUndo(session.baseline);
-    if (session.agentRan && isInteractive()) await offerIdeSetup(session.projectPath);
+    if (session.agentRan && isInteractive() && (await offerClaudeRules(session.projectPath))) {
+        if (session.baseline) await saveUndo(session.baseline);
+    }
     const install = session.install ? ` First run ${session.install}, to update the lockfile.` : '';
     p.outro(pc.green(WRITE_MESSAGES[outcome] + install));
 }
@@ -141,6 +153,7 @@ async function fixWithAgent(
     displayChanges(run.changes, run.reverted);
     await saveUndo(session.baseline);
     p.log.info(`Put back every file of this run with: ${undoCommandFor(session.projectPath)}`);
+    displayInstallRisks(run);
     if (run.dependenciesChanged) {
         session.install = `${result.config.runtime.packageManager} install`;
         p.log.warn(`package.json changed. Run ${session.install} and commit the lockfile.`);
@@ -215,6 +228,7 @@ async function reviewWithAgent(session: Session, result: ScanResult, answers: An
         p.log.warn(`${missingClaudeCode(session)}, so the answers are not checked.`);
         return answers;
     }
+    if (!(await confirmReading(session))) return answers;
     const review = { projectName: result.projectName, questions: result.questions, answers };
     try {
         const notes = await reviewAnswers(session.projectPath, review);
@@ -227,12 +241,33 @@ async function reviewWithAgent(session: Session, result: ScanResult, answers: An
 }
 
 async function isClaudeCodeReady(session: Session): Promise<boolean> {
-    session.claudeCode ??= await checkClaudeCode();
+    if (!session.claudeCode) {
+        session.claudeCode = await checkClaudeCode();
+        if (session.claudeCode.loggedIn) showAccount(session.claudeCode);
+    }
     return session.claudeCode.loggedIn;
 }
 
+// Shown before the first question about Claude Code, so that the user agrees to all of it.
+function showAccount(status: ClaudeCodeStatus): void {
+    p.log.info(`Claude Code runs on ${accountOf(status)}.\n${dataNoticeOf(status)}`);
+    if (!isInteractive() && isPersonalPlan(status)) {
+        p.log.warn('Your plan is for your own use. For CI, use an Anthropic API key.');
+    }
+}
+
 function missingClaudeCode({ claudeCode }: Session): string {
-    return claudeCode?.command ? 'Claude Code is not logged in' : 'Claude Code is not installed';
+    if (claudeCode?.outdated) return 'Claude Code is too old';
+    return claudeCode?.command
+        ? 'You are not signed in to Claude Code'
+        : 'Claude Code is not installed';
+}
+
+// The check sends code to Anthropic, so the user agrees first. An earlier yes covers it.
+async function confirmReading({ agentRan, options }: Session): Promise<boolean> {
+    if (agentRan || options.yes) return true;
+    const message = 'Let Claude Code read the code to check your answers?';
+    return (await p.confirm({ message })) === true;
 }
 
 // Claude Code edits the files of the user, so the user agrees first.
@@ -253,14 +288,6 @@ async function confirmEdits(session: Session): Promise<boolean> {
     // The lockfile step can have changed files already.
     p.outro(pc.dim(session.baseline ? 'Cancelled.' : 'Cancelled. No file was changed.'));
     return false;
-}
-
-async function hasUncommittedChanges(projectPath: string): Promise<boolean> {
-    const { stdout, exitCode } = await execa('git', ['status', '--porcelain'], {
-        cwd: projectPath,
-        reject: false,
-    });
-    return exitCode === 0 && stdout.trim() !== '';
 }
 
 async function confirmWrite({ yes }: NormalizeOptions): Promise<boolean> {
@@ -311,20 +338,13 @@ function undoCommandFor(projectPath: string): string {
     return `flarenet undo ${relative.includes(' ') ? `"${relative}"` : relative}`;
 }
 
-async function offerIdeSetup(projectPath: string): Promise<void> {
-    const choice = await p.multiselect({
-        message: 'Set up IDE integration so your AI stays FlareNet-aware? (optional)',
-        options: IDE_TARGETS.map((ide) => ({
-            value: ide,
-            label: IDE_CONFIG[ide].label,
-            hint: IDE_CONFIG[ide].file,
-        })),
-        required: false,
+async function offerClaudeRules(projectPath: string): Promise<boolean> {
+    const answer = await p.confirm({
+        message: `Add the FlareNet rules to ${CLAUDE_FILE}, so that Claude Code keeps to them?`,
+        initialValue: false,
     });
-    if (p.isCancel(choice)) return;
-
-    for (const ide of choice) {
-        await setupIDE(projectPath, ide);
-        p.log.success(`${IDE_CONFIG[ide].label}: ${IDE_CONFIG[ide].file}`);
-    }
+    if (answer !== true) return false;
+    await writeClaudeRules(projectPath);
+    p.log.success(`Updated ${CLAUDE_FILE}.`);
+    return true;
 }

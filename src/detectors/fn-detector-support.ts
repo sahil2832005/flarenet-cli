@@ -3,7 +3,7 @@ import type { Project } from '../types/fn-type-project.js';
 import type { ProjectFacts, Question } from '../types/fn-type-scan.js';
 import { findImporter, hasDependency, hasFile } from '../utils/fn-util-project.js';
 import { findPackageManagers } from './fn-detector-runtime.js';
-import { findDialectNames, SQLITE_DRIVERS } from './fn-detector-services.js';
+import { findDialectNames, findPrismaDatasource, SQLITE_DRIVERS } from './fn-detector-services.js';
 
 const FRAMEWORKS: Array<[module: string, name: string]> = [
     ['@nestjs/core', 'NestJS'],
@@ -112,8 +112,8 @@ export function findUnsupported(facts: ProjectFacts): string[] {
 function findPrismaProviders(project: Project): string[] {
     return [...project.configs]
         .filter(([file]) => file.endsWith('.prisma'))
-        .map(([, content]) => content.replace(/\/\/.*$/gm, ''))
-        .flatMap((content) => /datasource[^}]*provider\s*=\s*"(\w+)"/.exec(content)?.[1] ?? []);
+        .map(([, content]) => findPrismaDatasource(content))
+        .flatMap((datasource) => /provider\s*=\s*"(\w+)"/.exec(datasource)?.[1] ?? []);
 }
 
 // Covers "my-lib": "link:../my-lib". Only this repository is on the server.

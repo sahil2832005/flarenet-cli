@@ -8,9 +8,9 @@ const WORKER_NAMES = /(worker|queue|consumer|processor|jobs?)$/i;
 const NOT_A_PROCESS =
     /^(pre|post)|dev|debug|watch|test|lint|format|prettier|build|compile|clean|seed|migrat|docs?\b|generate|codegen|typecheck|types|prepare|setup|install|bench|e2e|coverage|storybook|release|version|deploy|docker|prisma|typeorm|knex|sequelize|drizzle|db:|swagger|openapi|analy[sz]e|report|check|verify|validate|fix|reset|backup|restore|import|export|create|admin|cli|tool|script|local|inspect|copy|assets|template|smoke|repair|shots?\b|screenshot|data\b|populate|scaffold/i;
 
-const PROCFILE_LINE = /^([\w-]+):\s*(.+)$/gm;
+const PROCFILE_LINE = /^([\w-]+):[ \t]*(\S.*)$/gm;
 const PM2_APP = /\bscript\s*:\s*['"`]([^'"`]+)['"`]/g;
-const DOCKER_COMMAND = /^\s*(?:CMD|ENTRYPOINT)\s+(.+)$/gim;
+const DOCKER_COMMAND = /^[ \t]*(?:CMD|ENTRYPOINT)[ \t]+(\S.*)$/gim;
 
 /** Finds every process the app runs in production, and the files each one starts. */
 export function findProcesses(pkg: PackageJson, configs: Map<string, string>): AppProcess[] {

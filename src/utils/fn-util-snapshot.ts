@@ -1,8 +1,8 @@
-import { execa } from 'execa';
 import { createHash } from 'node:crypto';
 import fs from 'fs-extra';
 import { glob } from 'glob';
 import path from 'node:path';
+import { runGit } from './fn-util-git.js';
 
 // Usually the output of a tool, which can change during a run. Files in git are included.
 const OUTPUT_DIRS = ['vendor', 'dist', 'build', 'out', 'coverage'];
@@ -18,11 +18,18 @@ const MAX_KEPT_TOTAL = 64 * 1024 * 1024;
 // Larger files are not read: their size and time stand for the content.
 const MAX_HASHED_FILE = 64 * 1024 * 1024;
 
-// Secrets, lockfiles and CI settings, which no fix needs. Only the CLI writes flarenet.json.
-const SECRET_FILE = /(^|\/)\.env(?!\.(example|sample|template)$)[^/]*$/;
+const SECRET_FILE =
+    /(^|\/)(\.env(?!\.(example|sample|template)$)[^/]*|\.npmrc|[^/]+\.(pem|key|p12|pfx))$/i;
+const SECRET_NAMES = ['.env', '.npmrc', '*.pem', '*.key', '*.p12', '*.pfx'];
+// Files that no fix needs. Some make an editor, git or CI run code. Only the CLI writes
+// flarenet.json.
 const PROTECTED = new RegExp(
-    '^(flarenet\\.json|\\.github/.*)$|(^|/)(package-lock\\.json|npm-shrinkwrap\\.json|' +
+    '^flarenet\\.json$|' +
+        '(^|/)\\.(github|vscode|idea|husky|claude|cursor|devcontainer|yarn)/|' +
+        '(^|/)(CLAUDE\\.md|AGENTS\\.md|\\.mcp\\.json|\\.gitattributes|\\.gitmodules|' +
+        '\\.yarnrc\\.yml|\\.pnpmfile\\.cjs|package-lock\\.json|npm-shrinkwrap\\.json|' +
         'yarn\\.lock|pnpm-lock\\.yaml|bun\\.lockb?)$',
+    'i',
 );
 
 interface LineCount {
@@ -63,13 +70,20 @@ export function isSecretFile(file: string): boolean {
     return SECRET_FILE.test(file);
 }
 
+/** Lists the names of files that hold secret values, with those in the project. */
+export async function listSecretNames(projectPath: string): Promise<string[]> {
+    const ignore = ['**/node_modules/**', '**/.git/**'];
+    const options = { cwd: projectPath, dot: true, nodir: true, posix: true, ignore };
+    const found = (await glob('**/.env*', options)).filter(isSecretFile);
+    return [...new Set([...SECRET_NAMES, ...found.map((file) => path.basename(file))])];
+}
+
 /** Keeps the hash of every file, and a copy of each that is small enough. */
 export async function takeSnapshot(projectPath: string): Promise<Snapshot> {
     const files = new Map<string, SnapshotFile>();
     let kept = 0;
     for (const file of await listFiles(projectPath)) {
         const fullPath = path.join(projectPath, file);
-        // A broken link, or a link to a folder, has no content to keep.
         const stats = await statFile(fullPath);
         if (!stats) continue;
 
@@ -139,8 +153,9 @@ function hashOf(content: Buffer): string {
     return createHash('sha256').update(content).digest('hex');
 }
 
+// Skips links, because the file behind one can be outside the project.
 async function statFile(fullPath: string): Promise<fs.Stats | null> {
-    const stats = await fs.stat(fullPath).catch(() => null);
+    const stats = await fs.lstat(fullPath).catch(() => null);
     return stats?.isFile() ? stats : null;
 }
 
@@ -148,9 +163,8 @@ async function listFiles(projectPath: string): Promise<string[]> {
     const options = { cwd: projectPath, dot: true, nodir: true, posix: true, ignore: SKIPPED };
     const files = await glob('**/*', options);
 
-    const args = ['-c', 'core.fsmonitor=false', 'ls-files', '-z', '--', ...OUTPUT_DIRS];
-    const { exitCode, stdout } = await execa('git', args, { cwd: projectPath, reject: false });
-    const committed = exitCode === 0 ? stdout.split('\0').filter(Boolean) : [];
+    const output = await runGit(projectPath, ['ls-files', '-z', '--', ...OUTPUT_DIRS]);
+    const committed = output?.split('\0').filter(Boolean) ?? [];
     // Git also lists a file that is deleted but not committed.
     const existing = committed.filter((file) => fs.existsSync(path.join(projectPath, file)));
     return [...new Set([...files, ...existing])];

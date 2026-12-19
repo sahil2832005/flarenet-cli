@@ -2,56 +2,38 @@ import * as p from '@clack/prompts';
 import { Command } from 'commander';
 import pc from 'picocolors';
 import {
+    accountOf,
     checkClaudeCode,
     INSTALL_COMMAND,
-    loginClaudeCode,
-    type ClaudeCodeStatus,
+    MIN_CLAUDE_CODE,
 } from '../agent/fn-agent-claude-code.js';
 import { showBanner } from '../ui/fn-ui-banner.js';
-import { isInteractive } from '../utils/fn-util-terminal.js';
 
 export const connectCommand = new Command('connect')
-    .description('Connect Claude Code, which normalize uses to fix and check a project')
+    .description('Check that Claude Code is ready for normalize')
     .action(runConnect);
 
+// Only checks. The user installs Claude Code and signs in to it outside the CLI.
 async function runConnect(): Promise<void> {
     showBanner();
     p.intro(pc.dim('Claude Code for normalize'));
 
-    const status = await connectClaudeCode(await checkClaudeCode());
-    if (!status.loggedIn) {
-        p.outro(pc.yellow('Claude Code is not connected, so normalize cannot fix or check.'));
-        process.exitCode = 1;
+    const status = await checkClaudeCode();
+    if (status.loggedIn) {
+        p.log.success(`Claude Code is ready. It runs on ${accountOf(status)}.`);
+        p.outro(pc.green('Run flarenet normalize in your project.'));
         return;
     }
-    p.outro(pc.green('Ready. Run flarenet normalize in your project.'));
-}
-
-// Installs nothing: the user runs the official installer, and the CLI runs the login.
-async function connectClaudeCode(status: ClaudeCodeStatus): Promise<ClaudeCodeStatus> {
-    if (!status.command) {
+    if (status.outdated) {
+        p.log.warn(`Claude Code is too old. The CLI needs ${MIN_CLAUDE_CODE} or later.`);
+        p.log.message(`Update it with: ${pc.cyan('claude update')}`);
+    } else if (status.command) {
+        p.log.warn('Claude Code is installed, but you are not signed in.');
+        p.log.message(`Open it with ${pc.cyan('claude')} and sign in there.`);
+    } else {
         p.log.warn('Claude Code is not installed.');
-        p.log.message(`Install it with:  ${pc.cyan(INSTALL_COMMAND)}\nThen run: flarenet connect`);
-        return status;
+        p.log.message(`Install it with:  ${pc.cyan(INSTALL_COMMAND)}\nThen open it and sign in.`);
     }
-    if (status.loggedIn) {
-        p.log.success(`Claude Code is connected${planOf(status)}.`);
-        return status;
-    }
-
-    p.log.warn('Claude Code is installed, but not logged in.');
-    if (!isInteractive()) {
-        p.log.message(`Log in with:  ${pc.cyan('claude auth login')}`);
-        return status;
-    }
-    const login = await p.confirm({ message: 'Log in to Claude Code now?' });
-    if (login !== true || !(await loginClaudeCode(status.command))) return status;
-
-    const after = await checkClaudeCode();
-    if (after.loggedIn) p.log.success(`Claude Code is connected${planOf(after)}.`);
-    return after;
-}
-
-function planOf({ plan }: ClaudeCodeStatus): string {
-    return plan ? ` (${plan} plan)` : '';
+    p.outro(pc.yellow('Then run flarenet connect again.'));
+    process.exitCode = 1;
 }

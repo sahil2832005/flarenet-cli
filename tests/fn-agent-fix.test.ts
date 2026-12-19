@@ -60,6 +60,43 @@ describe('runAgent', () => {
         ]);
     });
 
+    // What happens when a hostile project takes over Claude Code and its own limits fail too.
+    test('puts back every file that can run code or change later sessions', async () => {
+        const root = await createProject({ 'package.json': '{}', 'certs/a.key': 'key' });
+        const planted = [
+            '.claude/settings.json',
+            '.github/workflows/a.yml',
+            '.husky/pre-commit',
+            '.mcp.json',
+            '.npmrc',
+            '.vscode/tasks.json',
+            'CLAUDE.md',
+            'certs/a.key',
+            'packages/b/.VSCODE/settings.json',
+        ];
+        const run = await runWith(root, async () => {
+            for (const file of planted) await fs.outputFile(path.join(root, file), 'planted');
+        });
+
+        expect(run.changes).toEqual([]);
+        expect([...run.reverted].sort()).toEqual([...planted].sort());
+        expect(await fs.readFile(path.join(root, 'certs/a.key'), 'utf-8')).toBe('key');
+        expect(await fs.pathExists(path.join(root, '.vscode/tasks.json'))).toBe(false);
+    });
+
+    test('names new packages and scripts that run on an install', async () => {
+        const before = { scripts: { prepare: 'husky' }, dependencies: { express: '^5.0.0' } };
+        const root = await createProject({ 'package.json': JSON.stringify(before) });
+        const run = await runWith(root, async () => {
+            const scripts = { prepare: 'husky', start: 'node .', postinstall: 'node setup.js' };
+            const dependencies = { express: '^5.1.0', 'made-up': '*' };
+            await fs.writeJson(path.join(root, 'package.json'), { scripts, dependencies });
+        });
+
+        expect(run.newPackages).toEqual(['made-up']);
+        expect(run.installScripts).toEqual(['postinstall']);
+    });
+
     test.each([
         ['a new dependency', '{"dependencies":{"cors":"^2.8.5"}}', true],
         ['a new script only', '{"scripts":{"start":"node index.js"}}', false],

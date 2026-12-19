@@ -8,6 +8,9 @@ import { createProject, READY_PACKAGE, SERVER } from './fn-util-project.js';
 
 const { editWithClaudeCode } = vi.hoisted(() => ({ editWithClaudeCode: vi.fn() }));
 vi.mock('../src/agent/fn-agent-claude-code.js', () => ({
+    accountOf: () => 'your Claude pro plan',
+    dataNoticeOf: () => 'It sends the code.',
+    isPersonalPlan: () => true,
     askClaudeCode: vi.fn(),
     checkClaudeCode: vi.fn(async () => ({ command: 'claude', loggedIn: true })),
     editWithClaudeCode,
@@ -74,6 +77,9 @@ describe('normalize', () => {
 
         const printed = await normalize(root, '--yes');
 
+        expect(printed).toContain('Claude Code runs on your Claude pro plan.');
+        expect(printed).toContain('It sends the code.');
+        expect(printed).toContain('For CI, use an Anthropic API key.');
         expect(printed).toContain('Claude Code changed 3 files');
         expect(printed).toContain('wrote the database tables from your code: migrations/001.sql');
         expect(printed).toContain('Commit it and push. First run npm install');

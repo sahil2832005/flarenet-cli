@@ -235,18 +235,24 @@ function findSharedDatabase(services: Service[]): Question | null {
     };
 }
 
+/** Returns the datasource block of a Prisma schema, or an empty text. */
+export function findPrismaDatasource(content: string): string {
+    const schema = content.replace(/\/\/.*$/gm, '');
+    const start = schema.search(/^[ \t]*datasource[ \t]+\w+\s*\{/m);
+    return start === -1 ? '' : schema.slice(start).split('}', 1)[0];
+}
+
 function findPrismaDatabase(
     project: Project,
 ): { type: ServiceType; file: string; env: string | null } | null {
     for (const [file, content] of project.configs) {
         if (!file.endsWith('.prisma')) continue;
-        const schema = content.replace(/\/\/.*$/gm, '');
-        const [datasource] = /^\s*datasource\s+\w+\s*\{[^}]*\}/m.exec(schema) ?? [];
-        const provider = /provider\s*=\s*"(\w+)"/.exec(datasource ?? '')?.[1];
+        const datasource = findPrismaDatasource(content);
+        const provider = /provider\s*=\s*"(\w+)"/.exec(datasource)?.[1];
         const type = DIALECTS[provider ?? ''];
         if (!type) continue;
 
-        const env = /\burl\s*=\s*env\("(\w+)"\)/.exec(datasource ?? '')?.[1] ?? null;
+        const env = /\burl\s*=\s*env\("(\w+)"\)/.exec(datasource)?.[1] ?? null;
         return { type, file, env };
     }
     return null;

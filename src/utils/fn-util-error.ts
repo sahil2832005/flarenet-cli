@@ -1,4 +1,5 @@
 import pc from 'picocolors';
+import { plainText } from './fn-util-text.js';
 
 /** Returns the message of any thrown value. */
 export function errorMessage(error: unknown): string {
@@ -7,6 +8,6 @@ export function errorMessage(error: unknown): string {
 
 /** Prints an error and ends the process. */
 export function exitWithError(context: string, error: unknown): never {
-    console.error(`${pc.red('error')} ${context}: ${errorMessage(error)}`);
+    console.error(`${pc.red('error')} ${context}: ${plainText(errorMessage(error))}`);
     process.exit(1);
 }

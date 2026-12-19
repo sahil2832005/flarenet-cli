@@ -30,7 +30,7 @@ const URL_SCHEMES: Record<string, ServiceType> = {
 };
 
 const COMPOSE_FILE = /(^|\/)(docker-)?compose[^/]*\.ya?ml$/;
-const COMPOSE_IMAGE = /^\s*image:\s*["']?([\w./:-]+)/gm;
+const COMPOSE_IMAGE = /^[ \t]*image:[ \t]*["']?([\w./:-]+)/gm;
 const IMAGES: Array<[RegExp, ServiceType]> = [
     [/(^|\/)(postgres|postgresql|postgis|timescaledb)(:|$)/, 'postgres'],
     [/(^|\/)(mysql|mariadb|percona)(:|$)/, 'mysql'],
