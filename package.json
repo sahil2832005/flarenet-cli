@@ -14,7 +14,7 @@
         "type": "git",
         "url": "https://github.com/sahil2832005/flarenet-cli.git"
     },
-    "license": "MIT",
+    "license": "Apache-2.0",
     "engines": {
         "node": ">=22.0.0"
     },
