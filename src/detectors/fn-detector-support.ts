@@ -1,3 +1,4 @@
+import path from 'node:path';
 import type { Project } from '../types/fn-type-project.js';
 import type { ProjectFacts, Question } from '../types/fn-type-scan.js';
 import { findImporter, hasDependency, hasFile } from '../utils/fn-util-project.js';
@@ -64,7 +65,10 @@ export function findExternalServices(project: Project): Question[] {
 /** Returns the name of the web framework, or "Node.js" when there is none. */
 export function detectFramework(project: Project): string {
     const frameworks = [...FRONTEND_FRAMEWORKS, ...FRAMEWORKS];
-    const match = frameworks.find(([module]) => hasDependency(project, module));
+    // npm also installs peers, so an app can import a framework that package.json does not list.
+    const match = frameworks.find(
+        ([module]) => hasDependency(project, module) || findImporter(project, module),
+    );
     return match ? match[1] : 'Node.js';
 }
 
@@ -91,8 +95,14 @@ export function findUnsupported(facts: ProjectFacts): string[] {
     const frontend = FRONTEND_FRAMEWORKS.find(([module]) => hasDependency(project, module));
     if (frontend) unsupported.push(`${frontend[1]} apps`);
     if (isMonorepo(project)) unsupported.push('Repositories with several packages');
+    const outside = findOutsidePackages(project);
+    if (outside.length > 0) {
+        unsupported.push(`Packages from outside the repository (${outside.join(', ')})`);
+    }
     const startsServer = servers.length > 0 || hasFile(project, /^bin\/www$/);
-    if (!frontend && !startsServer) unsupported.push('Projects without a web server');
+    // A server file with a syntax error is not proof that there is no server.
+    const canTell = project.unreadable.length === 0;
+    if (!frontend && !startsServer && canTell) unsupported.push('Projects without a web server');
 
     // SQLite does not block the app when the user can use another database.
     const canChoose = questions.some(({ field }) => /^needs(\.sqlite)?$/.test(field));
@@ -104,6 +114,19 @@ function findPrismaProviders(project: Project): string[] {
         .filter(([file]) => file.endsWith('.prisma'))
         .map(([, content]) => content.replace(/\/\/.*$/gm, ''))
         .flatMap((content) => /datasource[^}]*provider\s*=\s*"(\w+)"/.exec(content)?.[1] ?? []);
+}
+
+// Covers "my-lib": "link:../my-lib". Only this repository is on the server.
+function findOutsidePackages({ pkg }: Project): string[] {
+    return Object.entries({ ...pkg.dependencies, ...pkg.devDependencies }).flatMap(
+        ([name, version]) => {
+            const target = /^(?:link|file|portal):(.+)$/.exec(version)?.[1];
+            if (!target) return [];
+            const isOutside =
+                path.isAbsolute(target) || path.posix.normalize(target).startsWith('..');
+            return isOutside ? [name] : [];
+        },
+    );
 }
 
 function isMonorepo(project: Project): boolean {

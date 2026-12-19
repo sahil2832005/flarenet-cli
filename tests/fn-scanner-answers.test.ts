@@ -105,6 +105,29 @@ describe('answers of the user', () => {
         });
     });
 
+    test.each([
+        ['/api/v1/health', '/api/v1/health', [], 'Health route: /api/v1/health'],
+        [
+            'https://example.com/health',
+            '/health',
+            ['health'],
+            'Health route found, full path not known yet',
+        ],
+    ])('take a typed health path %s only when it is a path', async (answer, health, open, line) => {
+        const files = {
+            'index.js': [
+                "@Controller('health')\nclass Health { @Get() check() {} }",
+                'app.setGlobalPrefix(config.prefix);',
+                'app.listen(process.env.PORT);',
+            ].join('\n'),
+        };
+        const result = await scanWith(files, { health: answer });
+
+        expect(result.config.health).toBe(health);
+        expect(fieldsOf(result)).toEqual(open);
+        expect(result.passed).toContain(line);
+    });
+
     test('make a process the worker', async () => {
         const files = {
             'package.json': packageWith({

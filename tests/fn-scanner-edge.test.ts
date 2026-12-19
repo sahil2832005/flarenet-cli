@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'vitest';
+import { scanProject } from '../src/scanner/index.js';
 import type { ScanResult } from '../src/types/fn-type-scan.js';
-import { packageWith, scanWith } from './fn-util-project.js';
+import { findConfigBlocker } from '../src/utils/fn-util-flarenet-file.js';
+import { createProject, packageWith, SERVER, scanWith } from './fn-util-project.js';
 
 type Files = Record<string, string | null>;
 type Case = [name: string, files: Files, read: (result: ScanResult) => unknown, expected: unknown];
@@ -222,6 +224,27 @@ const routes: Case[] = [
         ['/health', []],
     ],
     [
+        'a route on the app that loads the other routes',
+        {
+            'index.js': `const { build } = require('./app');\nbuild().listen(process.env.PORT);`,
+            'app.js':
+                "const fastify = require('fastify');\nconst autoload = require('@fastify/autoload');\n" +
+                "const app = fastify({}).withTypeProvider();\napp.get('/health', ok);\n" +
+                "app.register(autoload, { dir: 'routes' });\nexports.build = () => app;",
+        },
+        (result) => [result.config.health, fieldsOf(result)],
+        ['/health', []],
+    ],
+    [
+        'a route in a file that a loader loads',
+        {
+            'index.js': `app.register(require('@fastify/autoload'), { dir: 'routes' });\n${START}`,
+            'routes/health.js': "module.exports = async (app) => app.get('/health', ok);",
+        },
+        fieldsOf,
+        ['health'],
+    ],
+    [
         'middleware that only skips the route',
         { 'index.js': `if (req.path === '/health') next();\n${START}` },
         (result) => rulesOf(result).includes(4),
@@ -230,6 +253,12 @@ const routes: Case[] = [
 ];
 
 const unusual: Case[] = [
+    [
+        'a framework that only the code names',
+        code("const { NestFactory } = require('@nestjs/core');"),
+        ({ framework }) => framework,
+        'NestJS',
+    ],
     ['invalid code', code('const = {{{'), rulesOf, []],
     ['a very long expression', code(`x = 'a'${" + 'a'".repeat(6000)};`), rulesOf, []],
     ['deep brackets', code(`x = ${'('.repeat(1500)}1${')'.repeat(1500)};`), rulesOf, []],
@@ -252,4 +281,25 @@ describe.each([
 
 test('explains that package.json is not valid', async () => {
     await expect(scanWith({ 'package.json': '{ name: ' })).rejects.toThrow('not valid JSON');
+});
+
+describe('files with a syntax error', () => {
+    test('reports a file that the app loads', async () => {
+        const result = await scanWith({ 'routes.js': 'const app = express(;' });
+
+        expect(result.unreadable).toEqual([
+            { file: 'routes.js', line: 1, reason: expect.stringContaining('Unexpected token') },
+        ]);
+        expect(findConfigBlocker(result)).toContain('syntax');
+    });
+
+    test('ignores a file that nothing loads', async () => {
+        const projectPath = await createProject({
+            'package.json': packageWith({}),
+            'package-lock.json': '{}',
+            'index.js': SERVER,
+            'old.js': 'const x = (;',
+        });
+        expect((await scanProject(projectPath)).unreadable).toEqual([]);
+    });
 });

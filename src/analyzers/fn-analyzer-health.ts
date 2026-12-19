@@ -3,7 +3,10 @@ import type { CheckResult, ProjectFacts } from '../types/fn-type-scan.js';
 import { checkResult } from '../utils/fn-util-check-result.js';
 
 /** Rule 4: the app has a health route. */
-export function checkHealth({ health, servers }: ProjectFacts): CheckResult {
+export function checkHealth({ health, servers, questions }: ProjectFacts): CheckResult {
+    // The route is there, but a prefix can make the full path longer.
+    const isUnsure = questions.some(({ field }) => field === 'health');
+    if (health && isUnsure) return checkResult([], `Health route found, full path not known yet`);
     if (health) return checkResult([], `Health route: ${health}`);
     return checkResult(
         [

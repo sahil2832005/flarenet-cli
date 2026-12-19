@@ -761,7 +761,9 @@
         "repo": "singi-labs/barazo-api",
         "commit": "d4b24d39e3ebe6a7d07e6ca5d7d972f63fe4b5f3",
         "services": ["postgres", "redis"],
-        "blocked": "unknown",
+        "blocked": [
+            "Packages from outside the repository (@barazo/plugin-signatures, @singi-labs/barazo-lexicons)"
+        ],
         "start": "node dist/server.js",
         "health": "/api/health"
     },

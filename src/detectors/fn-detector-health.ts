@@ -1,7 +1,7 @@
 import type { Project, SourceFile } from '../types/fn-type-project.js';
 import type { Detection } from '../types/fn-type-scan.js';
 import type { Node } from '../utils/fn-util-ast.js';
-import { nameOf, propertiesOf, stringValue } from '../utils/fn-util-ast.js';
+import { importsModule, nameOf, propertiesOf, stringValue, unwrap } from '../utils/fn-util-ast.js';
 import { createTextReader, type TextReader } from '../utils/fn-util-constants.js';
 import { AUTOLOADERS, findImporter } from '../utils/fn-util-project.js';
 import { detectFramework } from './fn-detector-support.js';
@@ -27,6 +27,7 @@ const HEALTH_PATH =
     /^\/?(([\w-]+\/)*(healthz|health|healthcheck|health-check|_health|livez|readyz)(\/(live|ready))?|((api|v\d+)\/)*(ping|status))\/?$/;
 const ROUTE_METHOD = /\.(get|all|use|head)$/;
 const ROUTER_FACTORY = /(^|\.)Router$/;
+const APP_MODULES = ['fastify', 'express', 'koa'];
 const MAX_MOUNT_DEPTH = 4;
 
 interface Route {
@@ -61,13 +62,14 @@ export function detectHealth(project: Project): Detection<string | null> {
             .map(({ node }) => node),
     );
     const isAutoloaded = AUTOLOADERS.some((name) => findImporter(project, name));
+    const globalPrefix = findGlobalPrefix(project);
     const routes = project.sources
         .flatMap((source) => [
             ...findRoutes(source, mounts, textOf, isAutoloaded).filter(
                 ({ node }) => !node || !routerMounts.has(node),
             ),
             ...(hasFramework ? [] : findUrlChecks(source)),
-            ...findNestRoutes(project, source),
+            ...findNestRoutes(source, globalPrefix),
         ])
         .sort((a, b) => rankOf(a) - rankOf(b));
     const best = routes.find((route) => route.certain) ?? routes[0];
@@ -79,7 +81,9 @@ export function detectHealth(project: Project): Detection<string | null> {
         questions: [
             {
                 field: 'health',
-                message: 'What is the full path of the health route?',
+                message:
+                    'The app adds a prefix or a version that the code does not show. ' +
+                    'What is the full path of the health route?',
                 options: [...new Set(routes.map((route) => route.path))],
             },
         ],
@@ -101,6 +105,7 @@ function findRoutes(
 
     // A loader can add a prefix that comes from the name of the folder.
     const isCertain = !isAutoloaded || isMounted || /\.listen\(/.test(source.content);
+    const apps = isCertain ? new Set<string>() : findLoadingApps(source);
 
     return source.nodes.flatMap((node): Route[] => {
         const routePath = routePathOf(source, node, textOf);
@@ -113,12 +118,30 @@ function findRoutes(
         const routes = prefixes.map((prefix) => ({
             node,
             path: join(prefix, own, routePath),
-            certain: isCertain,
+            certain: isCertain || apps.has(receiver),
         }));
         const candidates =
             routes.length > 0 ? routes : [{ node, path: join(own, routePath), certain: false }];
         return candidates.filter(({ path }) => HEALTH_PATH.test(path));
     });
+}
+
+// Names the apps of a file that starts the loader. Their own routes get no prefix.
+// Covers const app = fastify(options).withTypeProvider().
+function findLoadingApps(source: SourceFile): Set<string> {
+    const apps = new Set<string>();
+    if (!AUTOLOADERS.some((name) => importsModule(source, name))) return apps;
+    for (const node of source.nodes) {
+        if (node.type !== 'VariableDeclarator' || !node.init) continue;
+        let init = unwrap(node.init);
+        while (init.type === 'CallExpression' && init.callee.type === 'MemberExpression') {
+            init = init.callee.object;
+        }
+        if (init.type !== 'CallExpression' && init.type !== 'NewExpression') continue;
+        const module = importedModule(source, init.callee);
+        if (module && APP_MODULES.includes(module)) apps.add(nameOf(node.id));
+    }
+    return apps;
 }
 
 // Covers app.get('/health') and fastify.route({ url: '/health' }).
@@ -228,9 +251,9 @@ function findPrefixes(file: string, router: string, mounts: Mount[], depth = 0):
 }
 
 // Covers @Controller('health') with @Get(), and setGlobalPrefix('api').
-function findNestRoutes(project: Project, source: SourceFile): Route[] {
+function findNestRoutes(source: SourceFile, globalPrefix: GlobalPrefix): Route[] {
     const routes: Route[] = [];
-    const { prefix, certain } = findGlobalPrefix(project);
+    const { prefix, certain } = globalPrefix;
 
     for (const node of source.nodes) {
         if (node.type !== 'ClassDeclaration') continue;
@@ -246,7 +269,9 @@ function findNestRoutes(project: Project, source: SourceFile): Route[] {
     return routes;
 }
 
-function findGlobalPrefix(project: Project): Route & { prefix: string } {
+type GlobalPrefix = Route & { prefix: string };
+
+function findGlobalPrefix(project: Project): GlobalPrefix {
     let prefix = '';
     let certain = true;
     for (const source of project.sources) {

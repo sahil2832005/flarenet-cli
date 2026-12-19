@@ -1,3 +1,6 @@
+import fs from 'fs-extra';
+import path from 'node:path';
+
 const ENV_ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/;
 const WRAPPERS = ['cross-env', 'cross-env-shell', 'env', 'dotenv', 'dotenvx', 'npx', 'exec'];
 const SCRIPT_RUNNERS = ['npm', 'yarn', 'pnpm'];
@@ -72,4 +75,16 @@ function calledScript(step: CommandStep, scripts: Record<string, string>): strin
     if (!SCRIPT_RUNNERS.includes(step.binary)) return undefined;
     const [first, second] = step.args;
     return scripts[first === 'run' ? second : first];
+}
+
+/** Tells whether a command is installed, by looking for it in the folders of PATH. */
+export function hasCommand(name: string): boolean {
+    const extensions =
+        process.platform === 'win32' ? (process.env.PATHEXT ?? '.EXE;.CMD').split(';') : [''];
+    return (process.env.PATH ?? '')
+        .split(path.delimiter)
+        .some(
+            (folder) =>
+                folder && extensions.some((ext) => fs.existsSync(path.join(folder, name + ext))),
+        );
 }

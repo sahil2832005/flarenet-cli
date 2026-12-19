@@ -12,23 +12,28 @@ export const IDE_CONFIG: Record<IDETarget, { label: string; file: string }> = {
 
 export const IDE_TARGETS = Object.keys(IDE_CONFIG) as IDETarget[];
 
-const CLAUDE_MARKER = '<!-- flarenet -->';
+const MARKER = '<!-- flarenet -->';
 
 const FLARENET_CONTEXT = `
 ## FlareNet Deployment Requirements
 
-This project is deployed on FlareNet. Always maintain these rules:
+This project is hosted on FlareNet. Keep these rules when you change the code:
 
-- Server port MUST use \`process.env.PORT\`, never a hardcoded number
-- \`package.json\` MUST have a \`scripts.start\` entry
-- A health endpoint MUST exist at \`/health\`, \`/ping\`, or \`/status\`
-- Secrets and API keys MUST use environment variables, never source files
-- A lockfile (\`package-lock.json\`, \`yarn.lock\`, or \`pnpm-lock.yaml\`) MUST be committed
-- The server MUST finish open requests and exit on \`SIGTERM\`
-- Databases and Redis MUST be read from one URL variable, such as \`DATABASE_URL\`
-- Sessions, uploads and scheduled jobs MUST NOT depend on a single server
+- \`scripts.start\` in \`package.json\` runs the app with \`node\`. No nodemon, ts-node or tsx.
+- The server listens on \`process.env.PORT\` and host \`0.0.0.0\`.
+- A health route returns 200 without a login.
+- Settings come from environment variables. The app starts without a \`.env\` file.
+- No secrets in the code, including default values for secrets.
+- On \`SIGTERM\`, the app finishes open requests and exits.
+- Services use these variables: PostgreSQL \`DATABASE_URL\`, MySQL \`DATABASE_URL\`
+  (\`MYSQL_URL\` next to PostgreSQL), MongoDB \`MONGODB_URL\`, Redis \`REDIS_URL\`.
+- A \`migrate\` script creates the tables. \`start\` does not change them.
+- Background jobs run in a \`worker\` script, not in the web server.
+- To run more than one copy: no sessions in memory, no uploads on local disk, no scheduled
+  jobs in the web server, a shared Socket.IO adapter, and a limit on the database pool.
 
-Run \`npx flarenet-cli scan\` at any time to check the project.
+Do not edit \`flarenet.json\` by hand. After a change, run \`npx flarenet-cli scan\` to check
+the project and \`npx flarenet-cli normalize\` to update the file.
 `.trim();
 
 const CURSOR_RULE = `---
@@ -39,45 +44,28 @@ alwaysApply: true
 ${FLARENET_CONTEXT}
 `;
 
-/** Adds the FlareNet rules to the instruction file of an IDE. */
+/** Adds the FlareNet rules to the instruction file of an IDE, or updates them. */
 export async function setupIDE(projectPath: string, ide: IDETarget): Promise<void> {
     const filePath = path.join(projectPath, IDE_CONFIG[ide].file);
     await fs.ensureDir(path.dirname(filePath));
 
-    switch (ide) {
-        case 'cursor':
-            return fs.writeFile(filePath, CURSOR_RULE, 'utf-8');
-        case 'claude':
-            return writeClaudeSection(filePath);
-        case 'copilot':
-        case 'windsurf':
-            return appendContext(filePath);
-    }
+    if (ide === 'cursor') return fs.writeFile(filePath, CURSOR_RULE, 'utf-8');
+    return writeSection(filePath);
 }
 
-async function writeClaudeSection(filePath: string): Promise<void> {
-    const section = `${CLAUDE_MARKER}\n${FLARENET_CONTEXT}\n${CLAUDE_MARKER}`;
+// The markers let a later run replace the rules and keep the rest of the file.
+async function writeSection(filePath: string): Promise<void> {
+    const section = `${MARKER}\n${FLARENET_CONTEXT}\n${MARKER}`;
 
     if (!(await fs.pathExists(filePath))) {
         return fs.writeFile(filePath, `${section}\n`, 'utf-8');
     }
 
     const existing = await fs.readFile(filePath, 'utf-8');
-    if (!existing.includes(CLAUDE_MARKER)) {
+    if (!existing.includes(MARKER)) {
         return fs.appendFile(filePath, `\n\n${section}\n`);
     }
 
-    const oldSection = new RegExp(`${CLAUDE_MARKER}[\\s\\S]*?${CLAUDE_MARKER}`);
+    const oldSection = new RegExp(`${MARKER}[\\s\\S]*?${MARKER}`);
     return fs.writeFile(filePath, existing.replace(oldSection, section), 'utf-8');
-}
-
-async function appendContext(filePath: string): Promise<void> {
-    if (!(await fs.pathExists(filePath))) {
-        return fs.writeFile(filePath, `${FLARENET_CONTEXT}\n`, 'utf-8');
-    }
-
-    const existing = await fs.readFile(filePath, 'utf-8');
-    if (!existing.includes('FlareNet')) {
-        await fs.appendFile(filePath, `\n\n${FLARENET_CONTEXT}\n`);
-    }
 }

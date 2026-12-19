@@ -5,7 +5,7 @@ const LABEL_WIDTH = 10;
 
 /** Prints what the project needs, the state of each rule and the open questions. */
 export function showResults(result: ScanResult): void {
-    const { projectName, framework, passed, issues, questions, unsupported } = result;
+    const { projectName, framework, passed, issues, questions, unsupported, unreadable } = result;
 
     console.log(`\nProject: ${pc.bold(projectName)} (${framework})`);
     showNeeds(result);
@@ -20,6 +20,11 @@ export function showResults(result: ScanResult): void {
     if (questions.length > 0) console.log(pc.bold('\nQuestions'));
     for (const { message, options } of questions) {
         showLine(pc.cyan, 'question', `${message} ${pc.dim(`(${options.join(', ')})`)}`);
+    }
+
+    if (unreadable.length > 0) console.log(pc.bold('\nCould not read'));
+    for (const { file, line, reason } of unreadable) {
+        showLine(pc.red, 'syntax', `${line ? `${file}:${line}` : file} ${pc.dim(reason)}`);
     }
 
     if (unsupported.length > 0) console.log(pc.bold('\nNot supported yet'));
@@ -63,8 +68,9 @@ function showLine(color: (text: string) => string, label: string, text: string):
     console.log(`  ${color(label.padEnd(LABEL_WIDTH))}${text}`);
 }
 
-function summarize({ issues, questions, unsupported }: ScanResult): string {
+function summarize({ issues, questions, unsupported, unreadable }: ScanResult): string {
     const critical = issues.filter((issue) => issue.severity === 'critical').length;
+    if (unreadable.length > 0) return pc.red('Fix the syntax errors first.');
     if (unsupported.length > 0) return pc.red('FlareNet cannot host this project yet.');
     if (critical > 0) return pc.red(`Fix ${critical} critical issue${critical === 1 ? '' : 's'}.`);
     if (questions.length > 0) return pc.yellow('Answer the questions to continue.');

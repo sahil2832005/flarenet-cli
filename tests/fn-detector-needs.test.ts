@@ -69,6 +69,15 @@ describe('services', () => {
         ['SQLite', { 'db.ts': "import 'typeorm';\nexport const db = { type: 'sqlite' };" }],
         ['Kafka', { 'events.js': "require('kafkajs');" }],
         ['Repositories with several packages', { 'nest-cli.json': '{"monorepo": true}' }],
+        [
+            'Packages from outside the repository (lib, kit)',
+            {
+                'package.json': packageWith({
+                    dependencies: { express: '5', lib: 'link:../lib', own: 'file:./own' },
+                    devDependencies: { kit: 'file:packages/../../kit' },
+                }),
+            },
+        ],
         ['Projects without a web server', { 'index.js': 'console.log(1);' }],
     ])('reports %s as not supported', async (name, files) => {
         expect((await scanWith(files)).unsupported).toContain(name);
@@ -100,11 +109,52 @@ describe('variables', () => {
         ['a default value', "use(process.env.LOG_LEVEL || 'info');"],
         ['a default after a call', "use(process.env.LOG_LEVEL?.split(',') ?? []);"],
         ['a Zod default', "z.object({ LOG_LEVEL: z.string().default('info') });"],
+        ['a default in a helper call', "readText(process.env, 'LOG_LEVEL', 'info');"],
+        [
+            'a default in a function that gets the variables',
+            "const load = (all = process.env) => readText(all, 'LOG_LEVEL', 'info');",
+        ],
+        [
+            'a default in a schema constant',
+            "const level = z.string().default('info');\nz.object({ LOG_LEVEL: level });",
+        ],
+        [
+            'a default from a schema helper',
+            'const text = (value) => z.string().default(value);\n' +
+                "z.object({ LOG_LEVEL: text('info').max(9) });",
+        ],
         ['a Joi key that is not required', 'Joi.object({ LOG_LEVEL: Joi.string() });'],
         ['a comparison', "use(this.configService.get('LOG_LEVEL') === 'debug');"],
+        ['a check in a condition', 'if (ready && process.env.LOG_LEVEL) use(1);'],
+        [
+            'a read that a condition guards',
+            'if (process.env.LOG_LEVEL) use(process.env.LOG_LEVEL);',
+        ],
     ])('marks a variable with %s as optional', async (_name, code) => {
         const { config } = await scanWith({ 'config.js': code });
         expect(config.env).toEqual({ LOG_LEVEL: { from: 'user', optional: true } });
+    });
+
+    test.each([
+        ['a check that stops the app', "if (!process.env.API_HOST) throw new Error('API_HOST');"],
+        ['a helper call without a default', "readText(process.env, 'API_HOST', { trim: true });"],
+        [
+            'a schema helper without its default',
+            'const text = (value) => z.string().default(value);\nz.object({ API_HOST: text() });',
+        ],
+        ['a config call inside a condition', "if (ready) use(this.configService.get('API_HOST'));"],
+    ])('keeps a variable required with %s', async (_name, code) => {
+        const { config } = await scanWith({ 'config.js': code });
+        expect(config.env).toEqual({ API_HOST: { from: 'user' } });
+    });
+
+    test('does not ask about a name that the caller of a helper gives', async () => {
+        const { questions } = await scanWith({
+            'config.js':
+                'const read = (env, name) => env[name];\n' +
+                "const load = (env = process.env) => read(env, 'API_HOST');",
+        });
+        expect(questions).toEqual([]);
     });
 
     test('separates secrets of the app from keys of other services', async () => {

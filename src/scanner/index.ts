@@ -61,7 +61,9 @@ export async function scanProject(projectPath: string, answers?: Answers): Promi
         projectName: project.pkg.name ?? path.basename(projectPath),
         framework,
         config,
+        variables: [...new Set(envReads.map(({ name }) => name))].sort(),
         questions: facts.questions,
+        unreadable: project.unreadable,
         // A question about a choice of database means SQLite is not the only option.
         unsupported: [
             ...new Set([

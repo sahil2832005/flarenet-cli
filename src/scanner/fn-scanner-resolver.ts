@@ -1,21 +1,16 @@
 import { isBuiltin } from 'node:module';
 import path from 'node:path';
 import type { PackageJson, ResolvedImport } from '../types/fn-type-project.js';
+import { readCompilerOptions } from '../utils/fn-util-tsconfig.js';
 
 const SOURCE_EXTENSION = /\.[mc]?[jt]s$/;
 const EXTENSIONS = ['', '.ts', '.js', '.mts', '.mjs', '.cts', '.cjs'];
-const MAX_EXTENDS = 5;
 
 interface Alias {
     /** Text before the "*", such as "@/". */
     prefix: string;
     suffix: string;
     targets: string[];
-}
-
-interface CompilerOptions {
-    baseUrl?: string;
-    paths?: Record<string, string[]>;
 }
 
 /** Creates a function that finds the file behind an import. */
@@ -87,29 +82,6 @@ function toAlias(pattern: string, targets: string[]): Alias {
     return { prefix, suffix, targets };
 }
 
-function readCompilerOptions(
-    configs: Map<string, string>,
-    file: string,
-    depth = 0,
-): CompilerOptions {
-    const config = parseJsonWithComments(configs.get(file) ?? '');
-    const parents = [config.extends ?? []].flat().filter((name) => name.startsWith('.'));
-    const inherited = depth < MAX_EXTENDS ? parents : [];
-    const options: CompilerOptions[] = inherited.map((name) => {
-        const parent = path.posix.join(path.posix.dirname(file), name);
-        const parentFile = parent.endsWith('.json') ? parent : `${parent}.json`;
-        return readCompilerOptions(configs, parentFile, depth + 1);
-    });
-
-    const { baseUrl, paths } = config.compilerOptions ?? {};
-    return Object.assign(
-        {},
-        ...options,
-        baseUrl && { baseUrl: path.posix.join(path.posix.dirname(file), baseUrl) },
-        paths && { paths },
-    );
-}
-
 function isPackage(module: string, pkg: PackageJson): boolean {
     if (isBuiltin(module)) return true;
     const [scope, name] = module.split('/');
@@ -118,26 +90,6 @@ function isPackage(module: string, pkg: PackageJson): boolean {
     return [dependencies, devDependencies, peerDependencies, optionalDependencies].some(
         (packages) => packages?.[packageName],
     );
-}
-
-interface TypeScriptConfig {
-    extends?: string | string[];
-    compilerOptions?: CompilerOptions;
-}
-
-// tsconfig.json can contain comments and trailing commas. Strings are left as they are.
-function parseJsonWithComments(text: string): TypeScriptConfig {
-    const json = text
-        .replace(
-            /("(?:\\.|[^"\\])*")|\/\/[^\n]*|\/\*[\s\S]*?\*\//g,
-            (_match, string) => string ?? '',
-        )
-        .replace(/("(?:\\.|[^"\\])*")|,(?=\s*[}\]])/g, (_match, string) => string ?? '');
-    try {
-        return JSON.parse(json) as TypeScriptConfig;
-    } catch {
-        return {};
-    }
 }
 
 // Covers "#db": "./src/db.js" and "#db": { "default": "./dist/db.js" }.

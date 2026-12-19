@@ -1,15 +1,70 @@
+import * as p from '@clack/prompts';
 import pc from 'picocolors';
-import type { AgentStep } from '../types/fn-type-provider.js';
+import type { AgentStep } from '../types/fn-type-agent.js';
+import type { EnvUpdate } from '../utils/fn-util-env-files.js';
+import type { FileChange } from '../utils/fn-util-snapshot.js';
 
 const MAX_MESSAGE_LINES = 2;
 const MAX_MESSAGE_WIDTH = 100;
 const MAX_RESULT_WIDTH = 80;
 const MAX_INPUT_WIDTH = 60;
+const LABEL_WIDTH = 11;
+const MIGRATION = /(^|\/)migrations?\/.+\.(sql|[cm]?[jt]s)$/;
+// A change above these is worth reading in full before a commit.
+const MANY_FILES = 20;
+const MANY_LINES = 500;
 
-/** Prints the provider name and the number of issues to fix. */
-export function displayAgentHeader(providerName: string, issueCount: number): void {
-    const issues = `${issueCount} issue${issueCount === 1 ? '' : 's'}`;
-    console.log(`\n${pc.bold('FlareNet agent')} (${providerName}): fixing ${issues}\n`);
+/** Prints the name of the agent and what it works on, such as "fixing 2 issues". */
+export function displayAgentHeader(agentName: string, work: string): void {
+    console.log(`\n${pc.bold('FlareNet agent')} (${agentName}): ${work}\n`);
+}
+
+/** Gives a count with its noun, such as "1 issue" or "2 issues". */
+export function countOf(count: number, noun: string): string {
+    return `${count} ${noun}${count === 1 ? '' : 's'}`;
+}
+
+/** Prints the files that Claude Code changed, and the protected files that the CLI put back. */
+export function displayChanges(changes: FileChange[], reverted: string[]): void {
+    console.log(`\n${pc.bold(`Claude Code changed ${countOf(changes.length, 'file')}`)}`);
+    const width = Math.max(0, ...changes.map(({ file }) => file.length));
+    for (const change of changes) {
+        const label = pc.dim(change.kind.padEnd(LABEL_WIDTH));
+        console.log(`  ${label}${change.file.padEnd(width)}  ${pc.dim(linesOf(change))}`);
+    }
+    for (const file of reverted) {
+        console.log(`  ${pc.red('put back'.padEnd(LABEL_WIDTH))}${file}  ${pc.dim('protected')}`);
+    }
+
+    const lines = changes.reduce((sum, { added, removed }) => sum + added + removed, 0);
+    if (changes.length > MANY_FILES || lines > MANY_LINES) {
+        p.log.warn('This is a large change. Read it with git diff before you commit.');
+    }
+    const migrations = changes.filter(
+        ({ file, kind }) => kind === 'created' && MIGRATION.test(file),
+    );
+    if (migrations.length > 0) {
+        const files = migrations.map(({ file }) => file).join(', ');
+        p.log.warn(`Claude Code wrote the database tables from your code: ${files}.`);
+        p.log.message('Compare them with your real tables before you push.');
+    }
+}
+
+/** Names the .env and CI files that still set the variables from before a fix. */
+export function displayEnvUpdate({ files, added, removed }: EnvUpdate): void {
+    const parts = [
+        added.length > 0 ? `now reads ${added.join(', ')}` : '',
+        removed.length > 0 ? `no longer reads ${removed.join(', ')}` : '',
+    ].filter(Boolean);
+    p.log.warn(`Your code ${parts.join(' and ')}.`);
+    p.log.message(`The CLI does not change these files. Update them: ${files.join(', ')}.`);
+}
+
+// The size of a change in lines, such as "+3 -1". Empty when it is not known.
+function linesOf({ kind, added, removed }: FileChange): string {
+    if (kind === 'created') return `+${added}`;
+    if (kind === 'deleted') return `-${removed}`;
+    return added || removed ? `+${added} -${removed}` : '';
 }
 
 /** Prints one step of the agent. */

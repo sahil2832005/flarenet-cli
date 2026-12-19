@@ -14,7 +14,7 @@ interface ScanOptions {
 
 export const scanCommand = new Command('scan')
     .description('Check a project against the FlareNet standard, without changing it')
-    .argument('[path]', 'Path to your project (defaults to current directory)', '.')
+    .argument('[path]', 'Path to your project', '.')
     .option('--json', 'Print the result as JSON')
     .option('--watch', 'Scan again on every file change')
     .action(runScan);
@@ -44,5 +44,6 @@ async function runScan(projectPath: string, options: ScanOptions): Promise<void>
     }
 
     // CI and scripts can use the exit code.
-    process.exitCode = isBlocked || result.unsupported.length > 0 ? 1 : 0;
+    const cannotHost = result.unsupported.length > 0 || result.unreadable.length > 0;
+    process.exitCode = isBlocked || cannotHost ? 1 : 0;
 }
