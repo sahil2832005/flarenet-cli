@@ -56,11 +56,14 @@ export function* ancestorsOf(source: Pick<SourceFile, 'parents'>, node: Node): G
     }
 }
 
+// Longer names exist only to make the scan slow.
+const MAX_NAME_CHARS = 1_000;
+
 /** Returns the dotted name of an expression, such as "process.env.PORT". */
 export function nameOf(node: Node | null | undefined): string {
     switch (node?.type) {
         case 'Identifier':
-            return node.name;
+            return node.name.length > MAX_NAME_CHARS ? '' : node.name;
         case 'ThisExpression':
             return 'this';
         case 'MemberExpression':

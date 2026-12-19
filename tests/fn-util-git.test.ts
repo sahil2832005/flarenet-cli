@@ -25,11 +25,19 @@ describe('git', () => {
         expect(await hasUncommittedChanges(await createProject())).toBe(false);
     });
 
-    test.each(['core.fsmonitor', 'filter.x.clean'])('never runs %s', async (setting) => {
-        const root = await createRepository({ [setting]: PLANTED });
+    test.each(['core.fsmonitor', 'filter.x.clean', 'lfs.extension.x.clean'])(
+        'never runs %s',
+        async (setting) => {
+            const root = await createRepository({ [setting]: PLANTED });
 
-        await hasUncommittedChanges(root);
-        await runGit(root, ['ls-files', '-z', '--others']);
-        expect(await fs.pathExists(path.join(root, 'planted.txt'))).toBe(false);
+            await hasUncommittedChanges(root);
+            await runGit(root, ['ls-files', '-z', '--others']);
+            expect(await fs.pathExists(path.join(root, 'planted.txt'))).toBe(false);
+        },
+    );
+
+    test('skips the check when Git LFS would run a command of the project', async () => {
+        const root = await createRepository({ 'lfs.extension.x.clean': PLANTED });
+        expect(await hasUncommittedChanges(root)).toBe(false);
     });
 });

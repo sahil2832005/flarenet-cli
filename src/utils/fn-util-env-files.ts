@@ -38,5 +38,5 @@ export function findEnvUpdate(
 }
 
 function hasName(text: string, name: string): boolean {
-    return new RegExp(`\\b${name}\\b`).test(text);
+    return text.split(/\W+/).includes(name);
 }

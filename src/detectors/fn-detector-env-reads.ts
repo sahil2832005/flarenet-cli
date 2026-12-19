@@ -15,6 +15,8 @@ import type { Node } from '../utils/fn-util-ast.js';
 import { createTextReader, type TextReader } from '../utils/fn-util-constants.js';
 
 const ENV_NAME = /^[A-Z][A-Z0-9_]*$/;
+// Longer names exist only to make the scan slow.
+const MAX_NAME_CHARS = 200;
 const ENV_TEMPLATE =
     /^(\w+\/)?(\.env[\w.-]*\.(example|sample|template|dist)|(example|sample)\.env|env\.example)$/;
 // Objects that hold the variables, such as env, config.env or envVars.
@@ -39,9 +41,10 @@ export function findEnvReads(project: Project): EnvRead[] {
         ),
     );
     reads.push(...findConfigEnvReads(project), ...findLibraryEnvReads(project));
-    const found = new Set(reads.map(({ name }) => name));
+    const named = reads.filter(({ name }) => name.length <= MAX_NAME_CHARS);
+    const found = new Set(named.map(({ name }) => name));
     const unread = findTemplateNames(project).filter((name) => !found.has(name));
-    return [...reads, ...findMentions(project, unread)];
+    return [...named, ...findMentions(project, unread)];
 }
 
 /** Finds the places that read variables by a name that the code builds at runtime. */
@@ -213,7 +216,8 @@ export function findTemplateNames(project: Project): string[] {
         .flatMap(([, content]) => [
             ...content.matchAll(/^[ \t]*(?:export[ \t]+)?([A-Z][A-Z0-9_]*)[ \t]*=/gm),
         ])
-        .map(([, name]) => name);
+        .map(([, name]) => name)
+        .filter((name) => name.length <= MAX_NAME_CHARS);
     return [...new Set(names)];
 }
 

@@ -37,8 +37,8 @@ async function runUndo(projectPath: string, options: UndoOptions): Promise<void>
 
     const missing = await applyUndo(record);
     if (missing.length > 0) {
-        // Large files and files with secrets are not copied.
-        p.log.warn(`Not put back, because there is no copy: ${listOf(missing)}.`);
+        // Large files and files with secrets are not copied. A link can lead to other files.
+        p.log.warn(`Not put back, no copy or behind a link: ${listOf(missing)}.`);
     }
     const restored = record.files.length - missing.length;
     p.outro(pc.green(`Put back ${countOf(restored, 'file')}.`));

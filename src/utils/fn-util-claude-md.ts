@@ -1,6 +1,6 @@
 import fs from 'fs-extra';
 import path from 'node:path';
-import { writeInProject } from './fn-util-write.js';
+import { refuseLink, writeInProject } from './fn-util-safe-file.js';
 
 /** The file that Claude Code reads for the rules of a project. */
 export const CLAUDE_FILE = 'CLAUDE.md';
@@ -34,6 +34,7 @@ project and \`flarenet normalize\` to update the file.
  * The markers let a later run replace the rules and keep the rest of the file.
  */
 export async function writeClaudeRules(projectPath: string): Promise<void> {
+    await refuseLink(projectPath, CLAUDE_FILE);
     const filePath = path.join(projectPath, CLAUDE_FILE);
     const existing = (await fs.pathExists(filePath)) ? await fs.readFile(filePath, 'utf-8') : '';
     await writeInProject(projectPath, CLAUDE_FILE, withRules(existing));

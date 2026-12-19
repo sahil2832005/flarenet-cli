@@ -1,6 +1,6 @@
-// Control characters can move the cursor or rewrite what the terminal shows. The others change
-// the order in which text is shown.
-const UNSAFE = /[\p{Cc}\u202A-\u202E\u2066-\u2069]+/gu;
+// Control characters can move the cursor or rewrite what the terminal shows. The others are
+// invisible, change the order of the text or start a new line.
+const UNSAFE = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]+/gu;
 
 /** Removes characters that can change the terminal, from text of a project or of a model. */
 export function plainText(text: string): string {

@@ -63,6 +63,21 @@ describe('undo', () => {
         expect(await read(other, 'mine.txt')).toBe('mine');
     });
 
+    test('a folder that became a link cannot lead the copy out of the project', async () => {
+        const home = await createProject();
+        const root = await createProject({ 'src/a.js': 'before' });
+        const other = await createProject({ 'a.js': 'mine' });
+        const snapshot = await takeSnapshot(root);
+        await startUndo(snapshot, home);
+        await fs.writeFile(path.join(root, 'src/a.js'), 'after');
+        await saveUndo(snapshot, home);
+        await fs.remove(path.join(root, 'src'));
+        await fs.symlink(other, path.join(root, 'src'), 'junction');
+
+        expect(await applyUndo((await readUndo(root, home))!, home)).toEqual(['src/a.js']);
+        expect(await read(other, 'a.js')).toBe('mine');
+    });
+
     test('never copies files with secrets out of the project', async () => {
         const home = await createProject();
         const root = await createProject({ '.env': 'A=1', 'a.pem': 'key', 'index.js': '' });

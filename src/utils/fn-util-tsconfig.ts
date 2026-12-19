@@ -57,14 +57,15 @@ function readOwnOptions({ compilerOptions }: Record<string, unknown>): CompilerO
     };
 }
 
-// tsconfig.json can contain comments and trailing commas. Strings are left as they are.
+// tsconfig.json can contain comments and trailing commas. Strings are left as they are. Text
+// or a comment without an end also matches, so that the search does not start again and again.
 function parseJsonWithComments(text: string): Record<string, unknown> {
     const json = text
         .replace(
-            /("(?:\\.|[^"\\])*")|\/\/[^\n]*|\/\*[\s\S]*?\*\//g,
+            /("(?:\\.|[^"\\\n])*"?)|\/\/[^\n]*|\/\*[\s\S]*?(?:\*\/|$)/g,
             (_match, string) => string ?? '',
         )
-        .replace(/("(?:\\.|[^"\\])*")|,(?=\s*[}\]])/g, (_match, string) => string ?? '');
+        .replace(/("(?:\\.|[^"\\\n])*"?)|,(?=\s*[}\]])/g, (_match, string) => string ?? '');
     try {
         const config: unknown = JSON.parse(json);
         return isObject(config) ? config : {};

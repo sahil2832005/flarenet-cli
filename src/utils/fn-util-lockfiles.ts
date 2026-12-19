@@ -2,13 +2,13 @@ import fs from 'fs-extra';
 import path from 'node:path';
 import { LOCKFILES } from '../detectors/fn-detector-runtime.js';
 import type { PackageManager } from '../types/fn-type-scan.js';
-import { writeInProject } from './fn-util-write.js';
+import { isFileInProject, writeInProject } from './fn-util-safe-file.js';
 
 /** The lockfiles in the project root, by package manager. */
 export function findLockfiles(projectPath: string): Map<PackageManager, string[]> {
     const found = new Map<PackageManager, string[]>();
     for (const [file, manager] of Object.entries(LOCKFILES)) {
-        if (!fs.existsSync(path.join(projectPath, file))) continue;
+        if (!isFileInProject(projectPath, file)) continue;
         found.set(manager, [...(found.get(manager) ?? []), file]);
     }
     return found;

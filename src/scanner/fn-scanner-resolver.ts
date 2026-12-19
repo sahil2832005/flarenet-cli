@@ -4,6 +4,8 @@ import type { PackageJson, ResolvedImport } from '../types/fn-type-project.js';
 import { readCompilerOptions } from '../utils/fn-util-tsconfig.js';
 
 const SOURCE_EXTENSION = /\.[mc]?[jt]s$/;
+// No real package nests its conditions as deep as this.
+const MAX_CONDITIONS = 10;
 const EXTENSIONS = ['', '.ts', '.js', '.mts', '.mjs', '.cts', '.cjs'];
 
 interface Alias {
@@ -93,9 +95,10 @@ function isPackage(module: string, pkg: PackageJson): boolean {
 }
 
 // Covers "#db": "./src/db.js" and "#db": { "default": "./dist/db.js" }.
-function findTargets(target: unknown): string[] {
+function findTargets(target: unknown, depth = 0): string[] {
     if (typeof target === 'string') return [target];
-    return target && typeof target === 'object' ? Object.values(target).flatMap(findTargets) : [];
+    if (!target || typeof target !== 'object' || depth > MAX_CONDITIONS) return [];
+    return Object.values(target).flatMap((item) => findTargets(item, depth + 1));
 }
 
 // A target in the build output has its source in src/ or in the root.

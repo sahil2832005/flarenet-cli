@@ -134,7 +134,7 @@ function isMonorepo(project: Project): boolean {
     const nestConfig = project.configs.get('nest-cli.json') ?? '';
     return (
         Boolean(project.pkg.workspaces) ||
-        /^packages:\s*\n\s*-\s*['"]?[^.'"\s]/m.test(pnpmWorkspace) ||
+        /^packages:[ \t]*(?:\r?\n[ \t]*)+-[ \t]*['"]?[^.'"\s]/m.test(pnpmWorkspace) ||
         /"monorepo"\s*:\s*true/.test(nestConfig)
     );
 }

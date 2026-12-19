@@ -9,8 +9,8 @@ const ENV_FILE = /(^|\/)\.env(\.[\w-]+)*$/;
 const SETTINGS_FILE = /^(src\/)?config\/(default|production)\.(json|ya?ml|[cm]?js|ts)$/;
 const CUSTOM_VARIABLES = /^(src\/)?config\/custom-environment-variables\.(json|ya?ml)$/;
 const TEMPLATE_FILE = /\.(example|sample|template|dist|test|testing|ci)$/;
-const SECRET_LINE =
-    /^[ \t]*\w*(SECRET|PASSWORD|TOKEN|PRIVATE_KEY|API_KEY|ACCESS_KEY)\w*[ \t]*=[ \t]*\S{6,}/m;
+const ASSIGNMENT = /^[ \t]*(\w+)[ \t]*=[ \t]*\S{6,}/gm;
+const SECRET_NAME = /SECRET|PASSWORD|TOKEN|PRIVATE_KEY|API_KEY|ACCESS_KEY/;
 
 /** Rules 5 and 6: settings come from the environment, not from a committed .env file. */
 export function checkDotenv({ project }: ProjectFacts): CheckResult {
@@ -26,7 +26,9 @@ export function checkDotenv({ project }: ProjectFacts): CheckResult {
 function findCommittedSecrets(configs: Map<string, string>): Issue[] {
     return [...configs]
         .filter(([file]) => ENV_FILE.test(file) && !TEMPLATE_FILE.test(file))
-        .filter(([, content]) => SECRET_LINE.test(content))
+        .filter(([, content]) =>
+            [...content.matchAll(ASSIGNMENT)].some(([, name]) => SECRET_NAME.test(name)),
+        )
         .map(([file]) => ({
             id: `committed-env-${file}`,
             rule: 5,

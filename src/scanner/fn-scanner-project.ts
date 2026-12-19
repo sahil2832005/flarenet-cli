@@ -11,11 +11,10 @@ import type {
 import { parseSource } from '../utils/fn-util-ast.js';
 import { runGit } from '../utils/fn-util-git.js';
 import { isObject, isText } from '../utils/fn-util-json.js';
+import { readInProject } from '../utils/fn-util-safe-file.js';
 import { findProcesses } from './fn-scanner-processes.js';
 import { selectReachable } from './fn-scanner-reachable.js';
 import { createResolver } from './fn-scanner-resolver.js';
-
-const MAX_FILE_BYTES = 512 * 1024;
 
 const IGNORED_DIRS = /(^|\/)(node_modules|\.git|\.next|\.nx|vendor)\/|^(dist|build|out|coverage)\//;
 const SOURCE_FILE = /(?<!\.d)\.[mc]?[jt]s$/;
@@ -30,6 +29,8 @@ const NON_PRODUCTION_FILES = /(\.(test|spec|e2e-spec|stories|bench)\.|(^|\/)seed
 // Settings of build and test tools. Drizzle and Prisma describe the database.
 const TOOL_CONFIG = /^(?!drizzle|prisma)[^/]+\.config\.([\w-]+\.)?[mc]?[jt]s$/;
 
+// Longer than any command line that Windows accepts.
+const MAX_TEXT_CHARS = 10_000;
 // Fields of package.json that hold a text, and fields that hold texts by name.
 const TEXT_FIELDS = ['name', 'main', 'type', 'packageManager'];
 const TEXT_MAP_FIELDS = [
@@ -50,16 +51,11 @@ export async function loadProject(projectPath: string): Promise<Project> {
     if (!stats) throw new Error(`Folder not found: ${projectPath}`);
     if (!stats.isDirectory()) throw new Error(`Not a folder: ${projectPath}`);
 
-    const pkgPath = path.join(projectPath, 'package.json');
-    if (!(await fs.pathExists(pkgPath))) {
-        throw new Error('No package.json found. Is this a Node.js project?');
-    }
-
-    const pkg = await readPackage(pkgPath);
+    const pkg = await readPackage(projectPath);
     const files = await listFiles(projectPath);
     const configs = new Map<string, string>();
     for (const file of files.filter((name) => CONFIG_FILE.test(name))) {
-        const content = await readText(path.join(projectPath, file));
+        const content = await readInProject(projectPath, file);
         if (content !== null) configs.set(file, content);
     }
 
@@ -74,7 +70,7 @@ export async function loadProject(projectPath: string): Promise<Project> {
             isInProcessDir(file, processDirs);
         if (!isSource) continue;
 
-        const content = await readText(path.join(projectPath, file));
+        const content = await readInProject(projectPath, file);
         if (content === null) continue;
         const source = parseSource(file, content);
         if ('error' in source) unreadable.push({ file, line: source.line, reason: source.error });
@@ -113,10 +109,15 @@ function isUsed(project: Project, file: string): boolean {
     );
 }
 
-async function readPackage(pkgPath: string): Promise<PackageJson> {
+async function readPackage(projectPath: string): Promise<PackageJson> {
+    if (!(await fs.lstat(path.join(projectPath, 'package.json')).catch(() => null))) {
+        throw new Error('No package.json found. Is this a Node.js project?');
+    }
+    const text = await readInProject(projectPath, 'package.json');
+    if (text === null) throw new Error('package.json is a link, or larger than 512 KB.');
     let content: unknown;
     try {
-        content = await fs.readJson(pkgPath);
+        content = JSON.parse(text);
     } catch {
         throw new Error('package.json is not valid JSON.');
     }
@@ -124,14 +125,20 @@ async function readPackage(pkgPath: string): Promise<PackageJson> {
     return Object.fromEntries(Object.entries(content).flatMap(readField));
 }
 
-// Leaves out values of the wrong type, such as a number as a script.
+// Leaves out values of the wrong type, such as a number as a script, and cuts long ones.
 function readField([name, value]: [string, unknown]): Array<[string, unknown]> {
-    if (TEXT_FIELDS.includes(name)) return isText(value) ? [[name, value]] : [];
+    if (TEXT_FIELDS.includes(name)) return isText(value) ? [[name, cut(value)]] : [];
     if (name === 'imports') return isObject(value) ? [[name, value]] : [];
     if (!TEXT_MAP_FIELDS.includes(name)) return [[name, value]];
     if (!isObject(value)) return [];
-    const texts = Object.entries(value).filter(([, item]) => isText(item));
+    const texts = Object.entries(value).flatMap(([key, item]) =>
+        isText(item) ? [[key, cut(item)]] : [],
+    );
     return [[name, Object.fromEntries(texts)]];
+}
+
+function cut(text: string): string {
+    return text.slice(0, MAX_TEXT_CHARS);
 }
 
 async function listFiles(projectPath: string): Promise<string[]> {
@@ -202,13 +209,4 @@ function isInNestedPackage(file: string, files: string[]): boolean {
     return dirs.some((_dir, index) =>
         files.includes(`${dirs.slice(0, index + 1).join('/')}/package.json`),
     );
-}
-
-async function readText(filePath: string): Promise<string | null> {
-    try {
-        const { size } = await fs.stat(filePath);
-        return size <= MAX_FILE_BYTES ? await fs.readFile(filePath, 'utf-8') : null;
-    } catch {
-        return null;
-    }
 }

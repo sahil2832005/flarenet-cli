@@ -69,6 +69,41 @@ describe('files with secrets', () => {
         );
         expect(rules).not.toContain('Read(**/.env.example)');
     });
+
+    test('include keys and passwords with other common names', async () => {
+        reply({ is_error: false, structured_output: {} });
+        const names = [
+            'id_rsa',
+            '.netrc',
+            'credentials.json',
+            'prod.tfvars',
+            'service-account.json',
+        ];
+        const root = await createProject(Object.fromEntries(names.map((name) => [name, 'A'])));
+
+        await askClaudeCode(root, 'Check it.', SCHEMA);
+        const rules = names.map((name) => `Read(**/${name})`);
+        expect(execa.mock.calls[0]?.[1]).toEqual(expect.arrayContaining(rules));
+    });
+
+    test('stop the run when there are too many to deny each one', async () => {
+        const names = Array.from({ length: 80 }, (_, index) => `.env.${'a'.repeat(140)}${index}`);
+        const root = await createProject(Object.fromEntries(names.map((name) => [name, 'A=1'])));
+
+        const run = askClaudeCode(root, 'Check it.', SCHEMA);
+        await expect(run).rejects.toThrow('too many files with secrets');
+        expect(execa.mock.calls.filter(([command]) => command === CLAUDE)).toEqual([]);
+    });
+});
+
+describe('folders that the CLI does not compare', () => {
+    test('cannot be edited, because a change there would stay hidden', async () => {
+        reply({ is_error: false, structured_output: {} });
+        await askClaudeCode(await createProject(), 'Check it.', SCHEMA);
+
+        const rules = ['Edit(**/node_modules/**)', 'Edit(**/.git/**)', 'Edit(/dist/**)'];
+        expect(execa.mock.calls[0]?.[1]).toEqual(expect.arrayContaining(rules));
+    });
 });
 
 describe('dataNoticeOf', () => {

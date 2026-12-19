@@ -1,4 +1,3 @@
-import fs from 'fs-extra';
 import path from 'node:path';
 import { runAnalyzers } from '../analyzers/index.js';
 import { detectCommands, findProcessQuestions } from '../detectors/fn-detector-commands.js';
@@ -16,9 +15,13 @@ import {
 } from '../detectors/fn-detector-support.js';
 import type { Answers, FlarenetConfig, ProjectFacts, ScanResult } from '../types/fn-type-scan.js';
 import { FLARENET_FILE } from '../utils/fn-util-flarenet-file.js';
+import { readInProject } from '../utils/fn-util-safe-file.js';
 import { plainValue } from '../utils/fn-util-text.js';
 import { applyAnswers } from './fn-scanner-answers.js';
 import { loadProject } from './fn-scanner-project.js';
+
+// The longest name that npm allows.
+const MAX_PROJECT_NAME = 214;
 
 /**
  * Finds what a project needs, and checks it against the FlareNet standard.
@@ -60,7 +63,7 @@ export async function scanProject(projectPath: string, answers?: Answers): Promi
     // The names and texts come from the project, and the CLI prints them.
     return plainValue({
         ...runAnalyzers(facts),
-        projectName: project.pkg.name ?? path.basename(projectPath),
+        projectName: (project.pkg.name ?? path.basename(projectPath)).slice(0, MAX_PROJECT_NAME),
         framework,
         config,
         variables: [...new Set(envReads.map(({ name }) => name))].sort(),
@@ -79,8 +82,8 @@ export async function scanProject(projectPath: string, answers?: Answers): Promi
 // A missing or broken file has no answers. The CLI writes it again from the scan.
 async function readSavedAnswers(projectPath: string): Promise<Answers> {
     try {
-        const saved = await fs.readJson(path.join(projectPath, FLARENET_FILE));
-        const answers: unknown = saved?.answers;
+        const saved: unknown = JSON.parse((await readInProject(projectPath, FLARENET_FILE)) ?? '');
+        const answers = (saved as { answers?: unknown } | null)?.answers;
         return answers && typeof answers === 'object' ? (answers as Answers) : {};
     } catch {
         return {};
