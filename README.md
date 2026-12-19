@@ -1,21 +1,28 @@
 # FlareNet CLI
 
-Prepares a Node.js backend for FlareNet. The CLI finds deployment problems in a project, and your own Claude Code fixes them.
+Command line tool that prepares a Node.js backend for FlareNet. It checks the code against the FlareNet standard, lets the Claude Code on your machine fix the issues, and writes `flarenet.json`, the file that FlareNet deploys from.
 
-## How it works
+This document is the operating guide for the CLI. Changes to the CLI itself follow the [Engineering standards](#engineering-standards).
 
-1. `flarenet scan` reads the code. It finds what the app needs, and checks the rules of the FlareNet standard. It does not change or run the code.
-2. `flarenet normalize` lets Claude Code fix the issues, then writes `flarenet.json`.
-3. `flarenet scan` confirms the result.
+## Runtime
+
+| Component | Version | Responsibility |
+|---|---|---|
+| Node.js | 22 or later | Runs the CLI |
+| Claude Code | 2.1.251 or later | Fixes the issues and checks your answers (`normalize` only) |
+| Git | Any recent version | Lists the project files and shows the changes |
+
+`scan` works without Claude Code. The CLI supports no other AI provider.
 
 ## Requirements
 
 - Node.js 22 or later
-- For `normalize`: Claude Code 2.1.251 or later, signed in with your own account, such as a Claude Pro or Max plan. Older versions have known security holes.
+- Git
+- Claude Code, signed in with your own account, such as a Claude Pro or Max plan
 
 ## Setup
 
-The package is not published to npm yet. Run it from source:
+The package is not on npm yet. Install it from source:
 
 ```bash
 git clone https://github.com/sahil2832005/flarenet-cli.git
@@ -27,28 +34,62 @@ npm link
 
 `npm link` makes the `flarenet` command available in every folder.
 
-Prepare Claude Code:
+Install Claude Code on Windows, in PowerShell:
 
-1. Install it with the official installer: `irm https://claude.ai/install.ps1 | iex` on Windows, or `curl -fsSL https://claude.ai/install.sh | bash` on macOS and Linux.
-2. Open it with `claude` and sign in.
-3. Run `flarenet connect` to check that it is ready.
+```powershell
+irm https://claude.ai/install.ps1 | iex
+```
+
+On macOS and Linux:
+
+```bash
+curl -fsSL https://claude.ai/install.sh | bash
+```
+
+Open it once with `claude` and sign in. Then check the connection:
+
+```bash
+flarenet connect
+```
+
+The CLI answers `Claude Code is ready` and names the account that it runs on.
+
+## Usage
+
+From the root of your backend, with your work committed:
+
+```bash
+flarenet scan
+flarenet normalize
+git diff
+```
+
+1. `scan` shows what the app needs and which rules it breaks. It changes nothing.
+2. `normalize` fixes the issues, asks what the code does not answer, and writes `flarenet.json`.
+3. Read the changes with `git diff`. Then commit them with `flarenet.json` and push.
+
+To take back the last run, use `flarenet undo`.
 
 ## Commands
 
-### scan
-
-Checks a project without changing it.
-
-```bash
-flarenet scan [path]
-```
-
-| Option | Description |
+| Command | Action |
 |---|---|
-| `--json` | Print the result as JSON |
-| `--watch` | Scan again on every file change |
+| `flarenet scan [path]` | Check a project without changing it |
+| `flarenet normalize [path]` | Fix a project with Claude Code and write `flarenet.json` |
+| `flarenet undo [path]` | Put back the files that the last `normalize` run changed |
+| `flarenet connect` | Check that Claude Code is installed and signed in |
+| `flarenet setup [path]` | Add the FlareNet rules to `CLAUDE.md` for later work with Claude Code |
 
-Example output:
+`[path]` is the project folder. The default is the current folder.
+
+| Option | Command | Effect |
+|---|---|---|
+| `--json` | `scan` | Print the result as JSON |
+| `--watch` | `scan` | Scan again on every file change |
+| `-y`, `--yes` | `normalize` | Edit files and write `flarenet.json` without asking |
+| `-y`, `--yes` | `undo` | Undo without asking, also over files that you changed after the run |
+
+### scan
 
 ```
 Project: my-api (Express)
@@ -72,98 +113,50 @@ Fix 1 critical issue.
 | `critical` | FlareNet does not host the app until this is fixed |
 | `scaling` | The app runs, but only as a single copy |
 | `question` | The code does not give a clear answer, so you decide |
+| `syntax` | The file has a syntax error |
 | `blocked` | FlareNet does not support this part yet |
 
-The exit code is 1 when the app has critical issues or unsupported parts.
+The exit code is 1 when the project has critical issues, syntax errors, or unsupported parts.
 
 ### normalize
 
-Fixes the issues of a project with Claude Code, asks what the code does not answer, and writes `flarenet.json`.
-
-```bash
-flarenet normalize [path]
-```
-
-1. Scans the project. With syntax errors or a part FlareNet does not host, it stops here and changes no file.
-2. When the project has lockfiles of several package managers, asks which one it uses and deletes the others.
-3. Claude Code fixes the issues, after you agree. The CLI lists each file it changed, and scans again.
+1. Scans the project. Syntax errors or an unsupported part stop the run before any change.
+2. Asks which package manager to keep when the project has several lockfiles.
+3. Claude Code fixes the issues, after you agree. The CLI lists the changed files and scans again.
 4. Asks the open questions, such as which database the app uses.
-5. Claude Code reads the code and checks the answers. When the code shows that an answer is wrong, the CLI shows its answer and reason, and you pick one.
-6. Scans again with the answers. Claude Code fixes what the answers show, such as a URL variable to rename. The CLI scans again.
-7. Shows what `flarenet.json` contains and asks before it writes the file.
+5. Claude Code checks your answers against the code. You decide when it disagrees.
+6. Shows the content of `flarenet.json` and asks before it writes the file.
 
-Claude Code works with limits that the CLI sets:
+The CLI writes `flarenet.json` only when no critical issue and no question is open. It contains your answers, so the next run does not ask again. Do not edit it by hand.
 
-- It can read and edit the files of the project, and nothing outside it. It cannot read files that usually hold secrets: `.env`, `.npmrc`, `.pem`, `.key`, `.p12` and `.pfx`.
-- It cannot run commands, so it never installs packages or runs the code. When it changes the dependencies in `package.json`, the CLI tells you to run the install and commit the lockfile. It also names each new package and each script that an install would run.
-- It cannot change `flarenet.json`, files with secrets, lockfiles, or files that make an editor, git or CI run code, such as `.vscode/`, `.husky/`, `.claude/` and `.github/`. The CLI puts them back, even when the run fails. `.env.example` can change. When a fix renames a variable, the CLI names the `.env` and `.github/` files that you must update.
-- The settings and hooks of the project are not loaded.
-
-Before the first change, the CLI keeps a copy of the project files outside the project, in `~/.flarenet/undo/`. After the run, only the copies of changed files stay there. `flarenet undo` puts back every file that the run changed, also without git.
-
-You can stop a run with Ctrl+C. The CLI stops Claude Code, puts the protected files back, and `flarenet undo` still works.
-
-When the project creates its tables outside the code, Claude Code can write a migration from your queries. Compare it with your real tables before you push.
-
-The file is written only when the project has no critical issues, open questions or unsupported parts. Scaling issues do not stop it. Commit the file and push: FlareNet stops a repository without it.
-
-The answers are saved in `flarenet.json`, so the next run does not ask again. Do not edit the file by hand, because the next run writes it again from the code.
-
-Without a terminal, such as in CI, the CLI cannot ask. It uses the saved answers, and lets Claude Code edit files and writes the file only with `--yes`. The exit code is 1 when the file is not written.
-
-| Option | Description |
-|---|---|
-| `-y, --yes` | Let Claude Code edit files and write `flarenet.json` without asking |
-
-Before you run it:
-
-- Commit your work, so that `git diff` shows only the changes of the run.
-- Remove secrets from other files, such as `docker-compose.yml`. Claude Code can read those, and sends what it reads to Anthropic.
-- Use it only on code that you trust. Read the changes with `git diff` before you install or start the app.
+Without a terminal, such as in CI, the CLI uses the saved answers and needs `--yes`. The exit code is 1 when the file is not written.
 
 ### undo
 
-Puts back the files that the last `normalize` run changed: lockfiles it deleted, edits of Claude Code, new files and `flarenet.json`.
+Puts back edited files, deleted lockfiles, and `flarenet.json`, and removes new files. It works without Git. The copies are in `~/.flarenet/undo/`, outside the project.
 
-```bash
-flarenet undo [path]
-```
+Files with secrets and files larger than 1 MB have no copy, except lockfiles. The CLI names them.
 
-When you changed one of those files after the run, the CLI lists it and asks first, because undo overwrites the change. Files larger than 1 MB have no copy, except lockfiles: put them back with git. Files with secrets are never copied out of the project. When the CLI itself is killed during a run, check them by hand.
+## Claude Code
 
-| Option | Description |
+`normalize` starts the Claude Code on your machine with these limits:
+
+| Claude Code | Limit |
 |---|---|
-| `-y, --yes` | Undo without asking |
+| Can read | Project files, except files that usually hold secrets, such as `.env`, `.npmrc`, and `*.pem` |
+| Can edit | Source code, `package.json`, and other settings that the app needs |
+| Cannot edit | `flarenet.json`, lockfiles, files with secrets, and CI, Git hook, and editor settings |
+| Cannot do | Run commands, install packages, start the app, or leave the project folder |
 
-### connect
-
-Checks that Claude Code is installed and signed in, and shows which account it runs on.
-
-```bash
-flarenet connect
-```
-
-### setup
-
-Adds the FlareNet rules to `CLAUDE.md`, so that Claude Code keeps to them in later work.
-
-```bash
-flarenet setup [path]
-```
-
-## Claude Code and your account
-
-- The CLI runs the Claude Code that you installed, unchanged. It does not include a copy.
-- You sign in to Claude Code yourself. The CLI never starts a login, and never asks for or stores your Claude password, token or API key.
-- Anthropic counts the use on your account, with the limits of your plan. FlareNet does not sell or resell it.
-- Claude Code also uses an API key when you set one, such as `ANTHROPIC_API_KEY`. Anthropic bills a key per use, also when you have a plan. The CLI shows which one is in use before a run.
-- The code that Claude Code reads goes to Anthropic, or to the cloud provider that you set up. With a Free, Pro, Max or Ultra plan, Anthropic can train models with it when you allow that in your [privacy settings](https://claude.ai/settings/data-privacy-controls). Check the setting before you use company code.
+- The CLI puts back every file that Claude Code must not change.
+- After new dependencies, the CLI tells you to run the install. Check the new package names first.
+- Claude Code sends the code that it reads to Anthropic, or to the cloud provider that you set up. Remove secrets from files such as `docker-compose.yml` before a run.
+- Anthropic can train models with code from a personal plan when your [privacy settings](https://claude.ai/settings/data-privacy-controls) allow it. Check them before you use company code.
+- Usage counts on your own Claude account. When `ANTHROPIC_API_KEY` is set, Claude Code uses that key, and Anthropic bills it per use.
 - A personal plan is for your own use. In CI, use an Anthropic API key.
-- FlareNet is a separate product. Anthropic did not build it and does not endorse it.
+- The CLI never asks for your Claude password, token, or API key, and never stores them.
 
-## Security
-
-Do not start the CLI with `npx` inside a project that you do not trust: npm then reads the `.npmrc` of that project. See [SECURITY.md](SECURITY.md) for what the CLI protects against, how that is tested, and how to report a problem.
+FlareNet is a separate product. Anthropic did not build it and does not endorse it.
 
 ## Rules
 
@@ -176,7 +169,7 @@ Do not start the CLI with `npx` inside a project that you do not trust: npm then
 | 5 | The code contains no secrets | Critical |
 | 6 | The app starts without a `.env` file | Critical |
 | 7 | The app handles `SIGTERM` | Critical |
-| 8 | A build command creates the files that start needs, and node can run them | Critical |
+| 8 | A build command creates the files that start needs, and Node can run them | Critical |
 | 9 | Each service connection comes from one URL variable | Critical |
 | 10 | A migrate command creates the database tables | Critical |
 | 11 | A worker command runs background jobs | Critical |
@@ -186,59 +179,52 @@ Do not start the CLI with `npx` inside a project that you do not trust: npm then
 | 15 | Socket.IO uses a shared adapter | Scaling |
 | 16 | The database connection pool has a limit | Scaling |
 
-## Development
+## Troubleshooting
 
-| Command | Purpose |
+| Symptom | Action |
 |---|---|
-| `npm run build` | Build to `dist/` |
-| `npm run dev` | Build on every change |
-| `npm run typecheck` | Check types |
-| `npm run lint` | Check code rules and formatting |
-| `npm run lint:fix` | Fix code rules and formatting |
-| `npm test` | Run the tests |
-| `npm run benchmark` | Scan 80 public repositories and compare the result with known answers |
-
-## Benchmark
-
-`benchmark/answers.json` contains public repositories at fixed commits, with the right answers. The answers were written by reading the code, not by running the scanner.
-
-```bash
-npm run benchmark
-npm run benchmark -- owner/name
-```
-
-| Result | Meaning |
-|---|---|
-| `right` | The scanner found the right answer |
-| `asked` | The scanner was not sure and asked the user |
-| `missed` | The scanner did not find something |
-| `wrong` | The scanner gave a wrong answer. This is the worst result |
-
-Some answers also list the variables: `required`, `optional`, `generated`, and `ignore` for names that are not scored. The `env` row has two more results: `kind` means required and optional are swapped, and `extra` means the scanner lists a name that the answer does not.
-
-The command fails when a service is wrong, a scan crashes, a needed variable is missed, or a variable that the user must give is generated. It downloads the repositories to `../flarenet-benchmark`, about 200 MB. Keep them outside this project, and never install or run their code.
-
-When the scanner is wrong about a project, add that project to `answers.json` first. Then fix the scanner.
+| `flarenet` is not recognized | Run `npm link` in the CLI folder, then open a new terminal. |
+| `No package.json found` | Run the command in the root of the backend, or pass its path. |
+| `Claude Code is not installed` | Install it with the command in [Setup](#setup), then open a new terminal. |
+| `Claude Code is too old` | Run `claude update`. |
+| `You are not signed in to Claude Code` | Run `claude` and sign in. Then run `flarenet connect`. |
+| The run uses an API key, not your plan | Remove `ANTHROPIC_API_KEY` from the environment. |
+| `Fix the syntax errors first` | Fix the files under `Could not read`, then scan again. |
+| `FlareNet cannot host this project yet` | Read `Not supported yet`. Replace that part, or wait for support. |
+| `flarenet.json was not written` | Issues or questions are still open. Run `flarenet normalize` again. |
+| `package.json changed` | Run the install command that the CLI shows, then commit the lockfile. |
+| `is a link to another file` | Replace the link with a real file. The CLI does not follow links. |
+| A fix is wrong | Run `flarenet undo`. |
 
 ## Repository
 
 ```
 bin/                CLI entry
-src/agent/          Claude Code: fixing issues and checking answers
+src/agent/          Claude Code: fixes and the check of answers
 src/analyzers/      One check for each rule
 src/commands/       CLI commands
-src/detectors/      Finds commands, services and variables
+src/detectors/      Finds commands, services, and variables
 src/scanner/        Reads the project and runs the scan
 src/types/          Shared types
 src/ui/             Terminal output
 src/utils/          Shared helpers
-tests/              Tests
-benchmark/          Public repositories with known answers
 ```
+
+## Verification
+
+From the repository root, after `npm install`:
+
+```bash
+npm run lint
+npm run typecheck
+npm run build
+```
+
+`npm run lint:fix` corrects formatting. `npm run dev` builds again on every change. CI runs the same checks on Linux and Windows.
 
 ## Engineering standards
 
-These rules match the FlareNet backend.
+These rules match the FlareNet backend and are mandatory for every change.
 
 ### File names
 
@@ -248,33 +234,95 @@ Every source file is `fn-<layer>-<descriptor>.ts`.
 |---|---|---|
 | `agent` | `src/agent/` | `fn-agent-claude-code.ts` |
 | `analyzer` | `src/analyzers/` | `fn-analyzer-secrets.ts` |
+| `command` | `src/commands/` | `fn-command-normalize.ts` |
 | `detector` | `src/detectors/` | `fn-detector-services.ts` |
 | `scanner` | `src/scanner/` | `fn-scanner-project.ts` |
-| `command` | `src/commands/` | `fn-command-normalize.ts` |
 | `type` | `src/types/` | `fn-type-scan.ts` |
 | `ui` | `src/ui/` | `fn-ui-results.ts` |
 | `util` | `src/utils/` | `fn-util-ast.ts` |
 
-- The descriptor is kebab-case.
+- Prefix: `fn-`.
+- Layer: one word from the table.
+- Descriptor: kebab-case. Lowercase, hyphens only.
 - `index.ts` keeps its name.
-- Tests are in `tests/` and end in `.test.ts`.
-- A folder with a single file is not allowed.
+
+### Folders
+
+- Folder names are kebab-case.
+- A folder that contains one source file and no subfolders is not allowed. `bin/` is the exception.
+- Test projects, benchmarks, and reports stay outside the repository.
+
+### Commits
+
+Format: `<type>(<scope>): <description>`
+
+```
+feat(detector): find the Redis connection of BullMQ
+fix(analyzer): skip lockfiles in the secret scan
+docs(readme): document the undo command
+```
+
+| Type | Use |
+|---|---|
+| `feat` | New capability |
+| `fix` | Defect |
+| `refactor` | Restructure with the same behaviour |
+| `style` | Formatting, naming, or whitespace |
+| `docs` | Documentation |
+| `chore` | Build, tooling, or dependencies |
+| `test` | Tests |
+| `perf` | Performance |
+
+Scopes: `agent`, `analyzer`, `command`, `detector`, `scanner`, `type`, `ui`, `util`, `security`, `structure`, `readme`, `deps`, `ci`.
+
+- Description starts with a lowercase verb.
+- No trailing period.
+- Subject line under 72 characters.
+- Add a body after a blank line when the subject does not state the reason.
+
+### Branches
+
+```
+<type>/<short-description>
+```
+
+```
+feat/undo-command
+fix/secret-scan
+chore/repo-cleanup
+```
+
+Lowercase. Hyphens only. The type matches the commit type.
 
 ### Code
 
-- Indent: 4 spaces. Line length: 100 characters. Prettier applies both.
-- Named exports only.
-- JSDoc on exported functions. One line is enough.
-- Comment a constraint or a workaround. Do not restate the code.
-- No commented-out code.
+- `const` by default. `let` when the binding changes. No `var`.
+- Named exports only. Tool config files are the exception.
+- Throw `Error` objects: `throw new Error('message')`.
+- Read project files through `fn-util-safe-file.ts`, which does not follow links out of the project.
 - Plain ASCII text in code and output. No icons or emoji.
+- No unused variables. Delete them.
+- Line length: 100 characters.
+- Indent: 4 spaces.
 
-### Commits and branches
+### Comments
 
-- Commit: `<type>(<scope>): <description>`, such as `fix(analyzer): skip lockfiles in the secret scan`.
-- Branch: `<type>/<short-description>`, such as `fix/secret-scan`.
-- Types: `feat`, `fix`, `refactor`, `style`, `docs`, `chore`, `test`, `perf`.
+- Comment a constraint, an invariant, or a workaround. Do not restate the code.
+- JSDoc on exported functions. One line is enough for a simple function.
+- `// TODO(<name>): <what needs doing>`. Include an owner.
+- Do not commit commented-out code.
 
-## License
+### Change process
 
-MIT
+1. Update `main`.
+
+    ```bash
+    git checkout main
+    git pull
+    ```
+
+2. Create the branch: `git checkout -b <type>/<short-description>`.
+3. Make the change. File names and commits follow this section.
+4. Run the commands in [Verification](#verification), then scan a real project and confirm the change.
+5. Open a pull request against `main`. State what changed and why.
+6. Merge after one approval.
