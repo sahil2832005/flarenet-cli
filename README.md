@@ -344,3 +344,7 @@ Lowercase. Hyphens only. The type matches the commit type.
 4. Run the commands in [Verification](#verification), then scan a real project and confirm the change.
 5. Open a pull request against `main`. State what changed and why.
 6. Merge after one approval.
+
+## License
+
+Apache License 2.0. See [LICENSE](LICENSE). The license does not cover the FlareNet name and logo.
