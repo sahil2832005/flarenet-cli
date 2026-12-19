@@ -1,12 +1,10 @@
-import fs from 'fs-extra';
-import path from 'node:path';
-
 const ENV_ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/;
 const WRAPPERS = ['cross-env', 'cross-env-shell', 'env', 'dotenv', 'dotenvx', 'npx', 'exec'];
 const SCRIPT_RUNNERS = ['npm', 'yarn', 'pnpm'];
 const FLAGS_WITH_VALUE = ['-r', '--require', '--import', '--loader', '--experimental-loader'];
 const TYPESCRIPT_RUNNERS = /^(ts-node|tsx|ts-node-dev|@swc-node|esbuild-register|@babel)/;
-const MAX_DEPTH = 5;
+// Longer than any command line that Windows accepts.
+const MAX_SCRIPT_CHARS = 10_000;
 
 export interface CommandStep {
     binary: string;
@@ -17,14 +15,18 @@ export interface CommandStep {
 export function parseScript(
     script: string,
     scripts: Record<string, string> = {},
-    depth = 0,
+    followed = new Set<string>(),
 ): CommandStep[] {
-    return script.split(/&&|\|\||;/).flatMap((part) => {
+    const parts = script.slice(0, MAX_SCRIPT_CHARS).split(/&&|\|\||;/);
+    return parts.flatMap((part) => {
         const step = parseStep(part);
         if (!step) return [];
 
-        const target = depth < MAX_DEPTH ? calledScript(step, scripts) : undefined;
-        return target ? parseScript(target, scripts, depth + 1) : [step];
+        // Each script is followed once, because scripts can call each other without end.
+        const name = calledScript(step, scripts);
+        if (!name || followed.has(name)) return [step];
+        followed.add(name);
+        return parseScript(scripts[name], scripts, followed);
     });
 }
 
@@ -71,20 +73,11 @@ function removeDotenvArgs(words: string[]): void {
     if (separator !== -1) words.splice(0, separator + 1);
 }
 
+// Returns the name of the script that a step such as npm run build calls.
 function calledScript(step: CommandStep, scripts: Record<string, string>): string | undefined {
     if (!SCRIPT_RUNNERS.includes(step.binary)) return undefined;
     const [first, second] = step.args;
-    return scripts[first === 'run' ? second : first];
-}
-
-/** Tells whether a command is installed, by looking for it in the folders of PATH. */
-export function hasCommand(name: string): boolean {
-    const extensions =
-        process.platform === 'win32' ? (process.env.PATHEXT ?? '.EXE;.CMD').split(';') : [''];
-    return (process.env.PATH ?? '')
-        .split(path.delimiter)
-        .some(
-            (folder) =>
-                folder && extensions.some((ext) => fs.existsSync(path.join(folder, name + ext))),
-        );
+    const name = first === 'run' ? second : first;
+    // A name such as constructor is on every object.
+    return name && Object.hasOwn(scripts, name) && scripts[name] ? name : undefined;
 }

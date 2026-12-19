@@ -119,9 +119,10 @@ function parseSimpleYaml(content: string): Record<string, unknown> {
     ];
 
     for (const line of content.split('\n')) {
-        const match = /^(\s*)([\w-]+):\s*(.*?)\s*$/.exec(line.replace(/\s+#.*$/, ''));
+        const match = /^(\s*)([\w-]+):(.*)$/.exec(line.split(/\s#/, 1)[0].trimEnd());
         if (!match) continue;
-        const [, spaces, key, raw] = match;
+        const [, spaces, key, rest] = match;
+        const raw = rest.trim();
         while (stack.length > 1 && stack[stack.length - 1].indent >= spaces.length) stack.pop();
 
         const parent = stack[stack.length - 1].value;

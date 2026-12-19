@@ -5,6 +5,7 @@ import { normalizeCommand } from '../src/commands/fn-command-normalize.js';
 import { scanCommand } from '../src/commands/fn-command-scan.js';
 import { setupCommand } from '../src/commands/fn-command-setup.js';
 import { undoCommand } from '../src/commands/fn-command-undo.js';
+import { exitWithError } from '../src/utils/fn-util-error.js';
 import { CLI_VERSION } from '../src/utils/fn-util-version.js';
 
 const program = new Command();
@@ -20,4 +21,8 @@ program.addCommand(undoCommand);
 program.addCommand(setupCommand);
 program.addCommand(connectCommand);
 
-program.parse(process.argv);
+try {
+    await program.parseAsync(process.argv);
+} catch (error) {
+    exitWithError('Stopped', error);
+}

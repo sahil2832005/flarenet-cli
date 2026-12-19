@@ -5,6 +5,7 @@ import pc from 'picocolors';
 import { countOf } from '../ui/fn-ui-agent-display.js';
 import { showBanner } from '../ui/fn-ui-banner.js';
 import { isInteractive } from '../utils/fn-util-terminal.js';
+import { plainText } from '../utils/fn-util-text.js';
 import { applyUndo, findEditedSince, readUndo, type UndoRecord } from '../utils/fn-util-undo.js';
 
 interface UndoOptions {
@@ -30,17 +31,21 @@ async function runUndo(projectPath: string, options: UndoOptions): Promise<void>
 
     const edited = await findEditedSince(record);
     if (edited.length > 0) {
-        p.log.warn(`Changed after the run: ${edited.join(', ')}. Undo overwrites those changes.`);
+        p.log.warn(`Changed after the run: ${listOf(edited)}. Undo overwrites those changes.`);
     }
     if (!(await confirmUndo(options, edited.length > 0))) return;
 
     const missing = await applyUndo(record);
     if (missing.length > 0) {
         // Large files and files with secrets are not copied.
-        p.log.warn(`Not put back, because there is no copy: ${missing.join(', ')}.`);
+        p.log.warn(`Not put back, because there is no copy: ${listOf(missing)}.`);
     }
     const restored = record.files.length - missing.length;
     p.outro(pc.green(`Put back ${countOf(restored, 'file')}.`));
+}
+
+function listOf(files: string[]): string {
+    return plainText(files.join(', '));
 }
 
 function showRecord({ files, savedAt, interrupted }: UndoRecord): void {
@@ -51,7 +56,7 @@ function showRecord({ files, savedAt, interrupted }: UndoRecord): void {
     p.log.message(`The normalize run of ${date} changed ${countOf(files.length, 'file')}:`);
     for (const { file, kind, kept } of files) {
         const label = kept ? KIND_LABELS[kind] : 'no copy';
-        console.log(`  ${pc.dim(label.padEnd(11))}${file}`);
+        console.log(`  ${pc.dim(label.padEnd(11))}${plainText(file)}`);
     }
 }
 

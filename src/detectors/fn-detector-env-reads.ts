@@ -199,7 +199,9 @@ export function findTemplateValues(
         .filter(([file]) => ENV_TEMPLATE.test(file))
         .flatMap(([file, content]) =>
             [
-                ...content.matchAll(/^\s*(?:export\s+)?([A-Z][A-Z0-9_]*)\s*=\s*["']?([^"'\s#]*)/gm),
+                ...content.matchAll(
+                    /^[ \t]*(?:export[ \t]+)?([A-Z][A-Z0-9_]*)[ \t]*=[ \t]*["']?([^"'\s#]*)/gm,
+                ),
             ].map(([, name, value]) => ({ name, value, file })),
         );
 }
@@ -209,7 +211,7 @@ export function findTemplateNames(project: Project): string[] {
     const names = [...project.configs]
         .filter(([file]) => ENV_TEMPLATE.test(file))
         .flatMap(([, content]) => [
-            ...content.matchAll(/^\s*(?:export\s+)?([A-Z][A-Z0-9_]*)\s*=/gm),
+            ...content.matchAll(/^[ \t]*(?:export[ \t]+)?([A-Z][A-Z0-9_]*)[ \t]*=/gm),
         ])
         .map(([, name]) => name);
     return [...new Set(names)];

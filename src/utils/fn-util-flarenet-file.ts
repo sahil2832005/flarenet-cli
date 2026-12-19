@@ -1,6 +1,7 @@
 import fs from 'fs-extra';
 import path from 'node:path';
 import type { FlarenetConfig, ScanResult } from '../types/fn-type-scan.js';
+import { writeInProject } from './fn-util-write.js';
 
 /** The file that tells FlareNet how to host the project. Only the CLI writes it. */
 export const FLARENET_FILE = 'flarenet.json';
@@ -40,6 +41,6 @@ export async function writeFlarenetFile(
         const current = await fs.readFile(filePath, 'utf-8');
         if (current.replace(/\r\n/g, '\n') === content) return 'unchanged';
     }
-    await fs.writeFile(filePath, content, 'utf-8');
+    await writeInProject(projectPath, FLARENET_FILE, content);
     return exists ? 'updated' : 'created';
 }

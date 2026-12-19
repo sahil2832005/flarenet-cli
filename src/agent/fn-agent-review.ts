@@ -1,7 +1,8 @@
 import * as p from '@clack/prompts';
 import { fitsQuestion } from '../scanner/fn-scanner-answers.js';
 import type { Answers, Question, ReviewNote } from '../types/fn-type-scan.js';
-import { countOf, displayAgentHeader } from '../ui/fn-ui-agent-display.js';
+import { countOf, displayWork } from '../ui/fn-ui-agent-display.js';
+import { plainText } from '../utils/fn-util-text.js';
 import { askClaudeCode } from './fn-agent-claude-code.js';
 
 const MAX_REASON_CHARS = 400;
@@ -42,7 +43,7 @@ export async function reviewAnswers(
 ): Promise<ReviewNote[]> {
     const questions = review.questions.filter(({ field }) => review.answers[field] !== undefined);
     const checked = { ...review, questions };
-    displayAgentHeader('Claude Code', `checking ${countOf(questions.length, 'answer')}`);
+    displayWork(`checking ${countOf(questions.length, 'answer')}`);
 
     const spinner = p.spinner();
     spinner.start('Claude Code is reading the code');
@@ -66,7 +67,7 @@ export function noteOf(report: Report, review: AnswerReview): ReviewNote | null 
     const suggestion = isList(field) ? splitNames(answer) : answer.trim();
     if (!fitsQuestion(question, suggestion)) return null;
     if (sameAnswer(suggestion, review.answers[field])) return null;
-    return { field, suggestion, reason: cleanText(reason) };
+    return { field, suggestion, reason: plainText(reason).trim().slice(0, MAX_REASON_CHARS) };
 }
 
 /** The instructions for the review, with each answer and the form that it must have. */
@@ -135,12 +136,4 @@ function sameAnswer(a: string | string[], b: string | string[] | undefined): boo
     const key = (value: string | string[] | undefined) =>
         Array.isArray(value) ? [...value].sort().join(',') : value;
     return key(a) === key(b);
-}
-
-// The reason is shown in the terminal, so control characters are removed.
-function cleanText(text: string): string {
-    return text
-        .replace(/\p{Cc}+/gu, ' ')
-        .trim()
-        .slice(0, MAX_REASON_CHARS);
 }

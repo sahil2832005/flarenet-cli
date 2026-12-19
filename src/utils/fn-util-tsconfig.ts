@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { isObject, isText } from './fn-util-json.js';
 
 const MAX_EXTENDS = 5;
 
@@ -13,11 +14,6 @@ export interface CompilerOptions {
     extendsPackage?: boolean;
 }
 
-interface TypeScriptConfig {
-    extends?: string | string[];
-    compilerOptions?: CompilerOptions;
-}
-
 /** Reads tsconfig.json with the configs that it extends. The closest value wins. */
 export function readCompilerOptions(
     configs: Map<string, string>,
@@ -25,7 +21,7 @@ export function readCompilerOptions(
     depth = 0,
 ): CompilerOptions {
     const config = parseJsonWithComments(configs.get(file) ?? '');
-    const parents = [config.extends ?? []].flat();
+    const parents = [config.extends].flat().filter(isText);
     const local = parents.filter((name) => name.startsWith('.'));
     const inherited = depth < MAX_EXTENDS ? local : [];
     const options: CompilerOptions[] = inherited.map((name) => {
@@ -34,7 +30,7 @@ export function readCompilerOptions(
         return readCompilerOptions(configs, parentFile, depth + 1);
     });
 
-    const { baseUrl, paths, module, moduleResolution, target } = config.compilerOptions ?? {};
+    const { baseUrl, paths, module, moduleResolution, target } = readOwnOptions(config);
     return Object.assign(
         {},
         ...options,
@@ -47,8 +43,22 @@ export function readCompilerOptions(
     ) as CompilerOptions;
 }
 
+// Leaves out values of the wrong type, so that a broken file does not stop the scan.
+function readOwnOptions({ compilerOptions }: Record<string, unknown>): CompilerOptions {
+    if (!isObject(compilerOptions)) return {};
+    const { paths: aliases, ...options } = compilerOptions;
+    const texts = Object.entries(options).filter(([, value]) => isText(value));
+    const paths = Object.entries(isObject(aliases) ? aliases : {})
+        .filter(([, targets]) => Array.isArray(targets))
+        .map(([name, targets]) => [name, (targets as unknown[]).filter(isText)]);
+    return {
+        ...Object.fromEntries(texts),
+        ...(paths.length > 0 && { paths: Object.fromEntries(paths) }),
+    };
+}
+
 // tsconfig.json can contain comments and trailing commas. Strings are left as they are.
-function parseJsonWithComments(text: string): TypeScriptConfig {
+function parseJsonWithComments(text: string): Record<string, unknown> {
     const json = text
         .replace(
             /("(?:\\.|[^"\\])*")|\/\/[^\n]*|\/\*[\s\S]*?\*\//g,
@@ -56,7 +66,8 @@ function parseJsonWithComments(text: string): TypeScriptConfig {
         )
         .replace(/("(?:\\.|[^"\\])*")|,(?=\s*[}\]])/g, (_match, string) => string ?? '');
     try {
-        return JSON.parse(json) as TypeScriptConfig;
+        const config: unknown = JSON.parse(json);
+        return isObject(config) ? config : {};
     } catch {
         return {};
     }
