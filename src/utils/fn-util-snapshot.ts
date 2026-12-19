@@ -17,10 +17,12 @@ const MAX_KEPT_TOTAL = 64 * 1024 * 1024;
 const MAX_HASHED_FILE = 64 * 1024 * 1024;
 
 const SECRET_FILE = new RegExp(
-    '(^|/)(\\.env(?!\\.(example|sample|template)$)[^/]*|\\.npmrc|\\.netrc|\\.pgpass|' +
-        'id_(rsa|dsa|ecdsa|ed25519)|credentials(\\.json)?|' +
-        '[^/]*(service[-_]?account|adminsdk)[^/]*\\.json|' +
-        '[^/]+\\.(pem|key|p12|pfx|jks|keystore|tfvars|tfstate))$',
+    '(^|/)(\\.env(?!\\.(example|sample|template)$)[^/]*|' +
+        '\\.(npmrc|yarnrc\\.yml|netrc|pgpass|pypirc|htpasswd|git-credentials|dev\\.vars)|' +
+        'id_(rsa|dsa|ecdsa|ed25519)|credentials|kubeconfig|local\\.settings\\.json|' +
+        '[^/]*(service[-_]?account|adminsdk|credentials|client_secret)[^/]*\\.json|' +
+        'secrets\\.(json|ya?ml|toml)|' +
+        '[^/]+\\.(pem|key|p8|p12|pfx|ppk|jks|keystore|tfvars(\\.json)?|tfstate))$',
     'i',
 );
 // Denied also when the project has no such file yet.
@@ -31,10 +33,14 @@ const MAX_NAMES_CHARS = 10_000;
 // flarenet.json.
 const PROTECTED = new RegExp(
     '^flarenet\\.json$|' +
-        '(^|/)\\.(github|vscode|idea|husky|claude|cursor|devcontainer|yarn)/|' +
-        '(^|/)(CLAUDE\\.md|AGENTS\\.md|\\.mcp\\.json|\\.gitattributes|\\.gitmodules|' +
-        '\\.yarnrc\\.yml|\\.pnpmfile\\.cjs|package-lock\\.json|npm-shrinkwrap\\.json|' +
-        'yarn\\.lock|pnpm-lock\\.yaml|bun\\.lockb?)$',
+        '(^|/)\\.(github|gitlab|circleci|buildkite|husky|githooks|yarn)/|' +
+        '(^|/)\\.(vscode|vs|idea|zed|devcontainer|claude|cursor|gemini|codex|windsurf)/|' +
+        '(^|/)(CLAUDE\\.md|AGENTS\\.md|GEMINI\\.md|\\.mcp\\.json|\\.(cursor|windsurf)rules|' +
+        '\\.gitattributes|\\.gitmodules|\\.lfsconfig|\\.?lefthook\\.ya?ml|' +
+        '\\.pre-commit-config\\.yaml|\\.(gitlab-ci|travis)\\.yml|Jenkinsfile|' +
+        '(azure|bitbucket)-pipelines\\.yml|\\.devcontainer\\.json|\\.?mise\\.toml|' +
+        '\\.yarnrc(\\.yml)?|\\.pnpmfile\\.cjs|\\.pnp\\.c?js|bunfig\\.toml|' +
+        'package-lock\\.json|npm-shrinkwrap\\.json|yarn\\.lock|pnpm-lock\\.yaml|bun\\.lockb?)$',
     'i',
 );
 

@@ -5,6 +5,7 @@ import { describe, expect, test } from 'vitest';
 import {
     findChanges,
     isProtected,
+    isSecretFile,
     restoreFiles,
     takeSnapshot,
 } from '../src/utils/fn-util-snapshot.js';
@@ -87,5 +88,22 @@ describe('snapshot', () => {
         ['docs/flarenet.json', false],
     ])('%s is protected: %s', (file, expected) => {
         expect(isProtected(file)).toBe(expected);
+    });
+
+    test.each([
+        ['.yarnrc.yml', true],
+        ['.git-credentials', true],
+        ['.dev.vars', true],
+        ['local.settings.json', true],
+        ['keys/client_secret_1.json', true],
+        ['app-credentials.json', true],
+        ['AuthKey.p8', true],
+        ['prod.tfvars.json', true],
+        ['k8s/secrets.yaml', true],
+        ['src/credentials.ts', false],
+        ['src/secrets.js', false],
+        ['tsconfig.json', false],
+    ])('%s holds secrets: %s', (file, expected) => {
+        expect(isSecretFile(file)).toBe(expected);
     });
 });

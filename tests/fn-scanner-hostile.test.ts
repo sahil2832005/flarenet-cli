@@ -94,6 +94,8 @@ describe('projects made to harm the CLI', () => {
         ['env.js', `process.env.${'JWT_'.repeat(LARGE / 4)};`],
         ['package.json', packageWith({ imports: { '#a': nested(4_000) } })],
         ['package.json', packageWith({ scripts: chainedScripts(5_000) })],
+        ['a.js', `${'var a=a+a;'.repeat(5_000)}require('express')().get(a, () => 1);`],
+        ['b.js', `${'var a=a+a;'.repeat(5_000)}require('fs').writeFileSync(a, '');`],
     ])('%s with an extreme value is read in time', async (file, content) => {
         const started = Date.now();
         const result = await scanWith({ [file]: content });

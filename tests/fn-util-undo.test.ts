@@ -76,6 +76,12 @@ describe('undo', () => {
 
         expect(await applyUndo((await readUndo(root, home))!, home)).toEqual(['src/a.js']);
         expect(await read(other, 'a.js')).toBe('mine');
+
+        // The copy is kept, so that undo works after the link is gone.
+        await fs.remove(path.join(root, 'src'));
+        expect(await applyUndo((await readUndo(root, home))!, home)).toEqual([]);
+        expect(await read(root, 'src/a.js')).toBe('before');
+        expect(await readUndo(root, home)).toBeNull();
     });
 
     test('never copies files with secrets out of the project', async () => {

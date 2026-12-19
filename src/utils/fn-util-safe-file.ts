@@ -9,6 +9,7 @@ const MAX_FILE_BYTES = 512 * 1024;
  * private file, to a device that never ends or to the network share of an attacker.
  */
 export async function readInProject(projectPath: string, file: string): Promise<string | null> {
+    if (leavesProject(projectPath, file)) return null;
     const filePath = path.join(projectPath, file);
     const stats = await fs.lstat(filePath).catch(() => null);
     if (!stats?.isFile() || stats.size > MAX_FILE_BYTES) return null;
@@ -36,13 +37,19 @@ export async function refuseLink(projectPath: string, file: string): Promise<voi
 
 /** Returns true for a file of the project, and false for a link. */
 export function isFileInProject(projectPath: string, file: string): boolean {
+    if (leavesProject(projectPath, file)) return false;
     const filePath = path.join(projectPath, file);
     return fs.lstatSync(filePath, { throwIfNoEntry: false })?.isFile() ?? false;
 }
 
-/** Returns true when a folder on the way to a file is a link. */
-export function isBehindLink(projectPath: string, file: string): boolean {
-    const folders = file.split('/').slice(0, -1);
+/**
+ * Returns true when a path leads out of the project: by "..", or by a folder that is a link.
+ * The list of files comes from git, and a crafted .git/index can name such a path.
+ */
+export function leavesProject(projectPath: string, file: string): boolean {
+    const relative = path.relative(projectPath, path.resolve(projectPath, file));
+    const folders = relative.split(path.sep).slice(0, -1);
+    if (path.isAbsolute(relative) || folders[0] === '..') return true;
     return folders.some((_folder, index) => {
         const folder = path.join(projectPath, ...folders.slice(0, index + 1));
         return fs.lstatSync(folder, { throwIfNoEntry: false })?.isSymbolicLink() ?? false;
