@@ -1,10 +1,9 @@
 import * as p from '@clack/prompts';
 import { Command } from 'commander';
 import path from 'node:path';
-import pc from 'picocolors';
-import { countOf } from '../ui/fn-ui-agent-display.js';
 import { showBanner } from '../ui/fn-ui-banner.js';
-import { isInteractive } from '../utils/fn-util-terminal.js';
+import { countOf } from '../ui/fn-ui-layout.js';
+import { isInteractive, pc } from '../utils/fn-util-terminal.js';
 import { plainText } from '../utils/fn-util-text.js';
 import { applyUndo, findEditedSince, readUndo, type UndoRecord } from '../utils/fn-util-undo.js';
 
@@ -21,7 +20,7 @@ export const undoCommand = new Command('undo')
     .action(runUndo);
 
 async function runUndo(projectPath: string, options: UndoOptions): Promise<void> {
-    showBanner();
+    showBanner('undo');
     const record = await readUndo(path.resolve(projectPath));
     if (!record) {
         p.outro(pc.dim('Nothing to undo. No normalize run changed files here.'));

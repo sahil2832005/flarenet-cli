@@ -2,7 +2,8 @@ import fs from 'fs-extra';
 import path from 'node:path';
 import semver from 'semver';
 import type { ScanResult } from '../types/fn-type-scan.js';
-import { countOf, displayStep, displayWork } from '../ui/fn-ui-agent-display.js';
+import { displayStep, displayWork } from '../ui/fn-ui-agent-display.js';
+import { countOf } from '../ui/fn-ui-layout.js';
 import {
     findChanges,
     isProtected,

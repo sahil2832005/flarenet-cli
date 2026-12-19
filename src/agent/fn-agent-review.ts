@@ -1,7 +1,8 @@
 import * as p from '@clack/prompts';
 import { fitsQuestion } from '../scanner/fn-scanner-answers.js';
 import type { Answers, Question, ReviewNote } from '../types/fn-type-scan.js';
-import { countOf, displayWork } from '../ui/fn-ui-agent-display.js';
+import { displayWork } from '../ui/fn-ui-agent-display.js';
+import { countOf } from '../ui/fn-ui-layout.js';
 import { plainText } from '../utils/fn-util-text.js';
 import { askClaudeCode } from './fn-agent-claude-code.js';
 
