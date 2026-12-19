@@ -5,7 +5,8 @@ import path from 'node:path';
 import semver from 'semver';
 import type { AgentStep, StepHandler } from '../types/fn-type-agent.js';
 import { findProgram, PROGRAM_ENV } from '../utils/fn-util-program.js';
-import { listSecretNames } from '../utils/fn-util-snapshot.js';
+import { HIDDEN_DIRS, listSecretNames } from '../utils/fn-util-snapshot.js';
+import { plainText } from '../utils/fn-util-text.js';
 
 const REVIEW_TIMEOUT_MS = 300_000;
 const FIX_TIMEOUT_MS = 1_200_000;
@@ -216,6 +217,8 @@ async function optionsFor(access: Access, projectPath: string): Promise<string[]
         ...tools,
         '--disallowedTools',
         ...hidden.map((name) => `Read(**/${name})`),
+        // Covers Write too.
+        ...HIDDEN_DIRS.map((dir) => `Edit(${dir})`),
         '--strict-mcp-config',
         '--permission-mode',
         'dontAsk',
@@ -236,7 +239,7 @@ function requireClaudeCode(): string {
 
 function failure(reply: ClaudeCodeReply | null, stderr: string, exitCode?: number): Error {
     const reason = reply?.result ?? (stderr.trim() || `exit code ${exitCode}`);
-    return new Error(`Claude Code did not answer: ${reason}`);
+    return new Error(`Claude Code did not answer: ${plainText(reason)}`);
 }
 
 function stepsOf(event: StreamEvent | null, projectPath: string): AgentStep[] {

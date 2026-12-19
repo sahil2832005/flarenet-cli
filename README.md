@@ -163,7 +163,7 @@ flarenet setup [path]
 
 ## Security
 
-See [SECURITY.md](SECURITY.md) for what the CLI protects against, how that is tested, and how to report a problem.
+Do not start the CLI with `npx` inside a project that you do not trust: npm then reads the `.npmrc` of that project. See [SECURITY.md](SECURITY.md) for what the CLI protects against, how that is tested, and how to report a problem.
 
 ## Rules
 

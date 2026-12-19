@@ -11,7 +11,8 @@ const CUSTOM_VARIABLES = /^(src\/)?config\/custom-environment-variables\.(json|y
 const DEFAULT_CONFIG = /^(src\/)?config\/default\.(json|ya?ml)$/;
 const SETTINGS_FILE = /\.(ya?ml|json)$/;
 // ${NAME} or ${NAME:-default}, as in Spring-style and Compose-style settings files.
-const PLACEHOLDER = /\$\{([A-Za-z_][A-Za-z0-9_]*)(:?-[^}]*)?\}/g;
+const PLACEHOLDER = /\$\{([A-Za-z_][A-Za-z0-9_]{0,199})(:?-[^}]{0,500})?\}/g;
+const MAX_SETTING_DEPTH = 20;
 
 /** Finds variables that settings libraries and settings files name. */
 export function findConfigEnvReads(project: Project): EnvRead[] {
@@ -139,7 +140,9 @@ function parseSimpleYaml(content: string): Record<string, unknown> {
 
 function flatten(value: unknown, prefix: string[] = []): Array<[string[], unknown]> {
     const isObject = typeof value === 'object' && value !== null && !Array.isArray(value);
-    if (!isObject || '__name' in value) return prefix.length > 0 ? [[prefix, value]] : [];
+    if (!isObject || '__name' in value || prefix.length >= MAX_SETTING_DEPTH) {
+        return prefix.length > 0 ? [[prefix, value]] : [];
+    }
     return Object.entries(value).flatMap(([key, child]) => flatten(child, [...prefix, key]));
 }
 

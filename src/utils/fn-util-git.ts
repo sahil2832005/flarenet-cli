@@ -3,7 +3,8 @@ import { findProgram, PROGRAM_ENV } from './fn-util-program.js';
 
 // Git before 2.31 does not read this setting from PROGRAM_ENV.
 const SAFE_SETTINGS = ['-c', 'core.fsmonitor=false'];
-const PROJECT_FILTER = /^(local|worktree)\tfilter\./im;
+// Git LFS runs the commands of lfs.extension from inside its own filter.
+const PROJECT_FILTER = /^(local|worktree)\t(filter|lfs\.extension)\./im;
 
 /** Runs git in a project. Returns its output, or null when it fails or git is not installed. */
 export async function runGit(projectPath: string, args: string[]): Promise<string | null> {

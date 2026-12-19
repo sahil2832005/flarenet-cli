@@ -3,24 +3,30 @@ import fs from 'fs-extra';
 import { glob } from 'glob';
 import path from 'node:path';
 import { runGit } from './fn-util-git.js';
+import { isFileInProject } from './fn-util-safe-file.js';
 
 // Usually the output of a tool, which can change during a run. Files in git are included.
 const OUTPUT_DIRS = ['vendor', 'dist', 'build', 'out', 'coverage'];
-const SKIPPED = [
-    '**/node_modules/**',
-    '**/.git/**',
-    '**/.next/**',
-    '**/.nx/**',
-    ...OUTPUT_DIRS.map((dir) => `${dir}/**`),
-];
+const TOOL_DIRS = ['**/node_modules/**', '**/.git/**', '**/.next/**', '**/.nx/**'];
+const SKIPPED = [...TOOL_DIRS, ...OUTPUT_DIRS.map((dir) => `${dir}/**`)];
+/** Folders where a change would stay hidden. The slash means the folder in the project root. */
+export const HIDDEN_DIRS = [...TOOL_DIRS, ...OUTPUT_DIRS.map((dir) => `/${dir}/**`)];
 const MAX_KEPT_FILE = 1024 * 1024;
 const MAX_KEPT_TOTAL = 64 * 1024 * 1024;
 // Larger files are not read: their size and time stand for the content.
 const MAX_HASHED_FILE = 64 * 1024 * 1024;
 
-const SECRET_FILE =
-    /(^|\/)(\.env(?!\.(example|sample|template)$)[^/]*|\.npmrc|[^/]+\.(pem|key|p12|pfx))$/i;
+const SECRET_FILE = new RegExp(
+    '(^|/)(\\.env(?!\\.(example|sample|template)$)[^/]*|\\.npmrc|\\.netrc|\\.pgpass|' +
+        'id_(rsa|dsa|ecdsa|ed25519)|credentials(\\.json)?|' +
+        '[^/]*(service[-_]?account|adminsdk)[^/]*\\.json|' +
+        '[^/]+\\.(pem|key|p12|pfx|jks|keystore|tfvars|tfstate))$',
+    'i',
+);
+// Denied also when the project has no such file yet.
 const SECRET_NAMES = ['.env', '.npmrc', '*.pem', '*.key', '*.p12', '*.pfx'];
+// Windows starts no program with a command line above 32,767 characters.
+const MAX_NAMES_CHARS = 10_000;
 // Files that no fix needs. Some make an editor, git or CI run code. Only the CLI writes
 // flarenet.json.
 const PROTECTED = new RegExp(
@@ -74,8 +80,12 @@ export function isSecretFile(file: string): boolean {
 export async function listSecretNames(projectPath: string): Promise<string[]> {
     const ignore = ['**/node_modules/**', '**/.git/**'];
     const options = { cwd: projectPath, dot: true, nodir: true, posix: true, ignore };
-    const found = (await glob('**/.env*', options)).filter(isSecretFile);
-    return [...new Set([...SECRET_NAMES, ...found.map((file) => path.basename(file))])];
+    const found = (await glob('**/*', options)).filter(isSecretFile);
+    const names = [...new Set([...SECRET_NAMES, ...found.map((file) => path.basename(file))])];
+    if (names.join('').length > MAX_NAMES_CHARS) {
+        throw new Error(`The project has too many files with secrets (${found.length}).`);
+    }
+    return names;
 }
 
 /** Keeps the hash of every file, and a copy of each that is small enough. */
@@ -166,7 +176,7 @@ async function listFiles(projectPath: string): Promise<string[]> {
     const output = await runGit(projectPath, ['ls-files', '-z', '--', ...OUTPUT_DIRS]);
     const committed = output?.split('\0').filter(Boolean) ?? [];
     // Git also lists a file that is deleted but not committed.
-    const existing = committed.filter((file) => fs.existsSync(path.join(projectPath, file)));
+    const existing = committed.filter((file) => isFileInProject(projectPath, file));
     return [...new Set([...files, ...existing])];
 }
 

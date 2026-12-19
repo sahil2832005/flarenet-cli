@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import fs from 'fs-extra';
 import os from 'node:os';
 import path from 'node:path';
+import { isBehindLink } from './fn-util-safe-file.js';
 import {
     findChanges,
     hashFile,
@@ -50,9 +51,8 @@ export async function startUndo(snapshot: Snapshot, home = os.homedir()): Promis
     await fs.remove(dir);
     await fs.ensureDir(dir, { mode: 0o700 });
 
-    const hashes: Record<string, string> = {};
-    for (const [file, { hash, content }] of snapshot.files) {
-        hashes[file] = hash;
+    const hashes = Object.fromEntries([...snapshot.files].map(([file, { hash }]) => [file, hash]));
+    for (const [file, { content }] of snapshot.files) {
         if (content && !isSecretFile(file)) await fs.outputFile(copyOf(dir, file), content);
     }
     const record: StartedRecord = { projectPath, savedAt: takenAt, interrupted: true, hashes };
@@ -181,8 +181,10 @@ function recordDir(projectPath: string, home: string): string {
     return path.join(home, '.flarenet', 'undo', id);
 }
 
-// The record is a file on disk, so a path in it must not leave the project.
+// The record is a file on disk, so a path in it must not leave the project. After the run, a
+// folder of the project can have become a link to another place.
 function insideProject(projectPath: string, file: string): string | null {
     const fullPath = path.resolve(projectPath, file);
-    return fullPath.startsWith(path.resolve(projectPath) + path.sep) ? fullPath : null;
+    const isInside = fullPath.startsWith(path.resolve(projectPath) + path.sep);
+    return isInside && !isBehindLink(projectPath, file) ? fullPath : null;
 }

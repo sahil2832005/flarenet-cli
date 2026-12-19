@@ -86,7 +86,9 @@ function linesOf({ kind, added, removed }: FileChange): string {
 export function displayStep(step: AgentStep): void {
     switch (step.type) {
         case 'tool_call':
-            console.log(`  ${pc.cyan(step.toolName ?? 'tool')} ${previewInput(step.content)}`);
+            console.log(
+                `  ${pc.cyan(plainText(step.toolName ?? 'tool'))} ${previewInput(step.content)}`,
+            );
             return;
         case 'tool_result':
             displayToolResult(step);

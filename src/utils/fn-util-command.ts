@@ -5,6 +5,7 @@ const FLAGS_WITH_VALUE = ['-r', '--require', '--import', '--loader', '--experime
 const TYPESCRIPT_RUNNERS = /^(ts-node|tsx|ts-node-dev|@swc-node|esbuild-register|@babel)/;
 // Longer than any command line that Windows accepts.
 const MAX_SCRIPT_CHARS = 10_000;
+const MAX_FOLLOWED_SCRIPTS = 20;
 
 export interface CommandStep {
     binary: string;
@@ -24,7 +25,7 @@ export function parseScript(
 
         // Each script is followed once, because scripts can call each other without end.
         const name = calledScript(step, scripts);
-        if (!name || followed.has(name)) return [step];
+        if (!name || followed.has(name) || followed.size >= MAX_FOLLOWED_SCRIPTS) return [step];
         followed.add(name);
         return parseScript(scripts[name], scripts, followed);
     });
