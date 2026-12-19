@@ -69,7 +69,6 @@ function hasDefaultValue(node: Node | undefined): boolean {
     return stringValue(node) !== '';
 }
 
-// Settings files with ${NAME}, but only files that the app loads by name.
 function findPlaceholderReads(project: Project): EnvRead[] {
     const loaded = [...project.configs.keys()].filter(
         (file) => SETTINGS_FILE.test(file) && isLoadedByApp(project, file),
@@ -101,7 +100,6 @@ function readOf(name: string, file: string, line: number, optional: boolean): En
     return { name, file, line, optional, declared: true };
 }
 
-// JSON, or a simple YAML file of nested "key: value" lines.
 function parseSettings(file: string, content: string): Record<string, unknown> {
     if (file.endsWith('.json')) {
         try {

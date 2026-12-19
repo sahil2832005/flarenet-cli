@@ -26,14 +26,12 @@ const REPORTS_SCHEMA = {
     required: ['reports'],
 };
 
-/** The user's answers and the questions that they answer. */
 export interface AnswerReview {
     projectName: string;
     questions: Question[];
     answers: Answers;
 }
 
-/** One finding of Claude Code: the right answer to a question, and why. */
 type Report = Record<'field' | 'answer' | 'reason', string>;
 
 /** Lets Claude Code check the answers against the code. Returns the answers it found wrong. */
@@ -53,7 +51,6 @@ export async function reviewAnswers(
     } finally {
         spinner.stop('Claude Code finished');
     }
-    // A later report on the same answer replaces an earlier one.
     const notes = reportsOf(reply).flatMap((report) => noteOf(report, checked) ?? []);
     return [...new Map(notes.map((note) => [note.field, note])).values()];
 }
@@ -102,8 +99,7 @@ Answers:
 ${lines.join('\n')}`;
 }
 
-// Keeps the reports that have the expected fields. The schema asks for them, but the
-// reply comes from a model.
+// The schema asks for these fields, but the reply comes from a model.
 function reportsOf(reply: unknown): Report[] {
     const reports = (reply as { reports?: unknown } | null)?.reports;
     if (!Array.isArray(reports)) return [];

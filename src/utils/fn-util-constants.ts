@@ -74,7 +74,6 @@ export function createTextReader(sources: SourceFile[]): TextReader {
     return (source, node) => read(source, node);
 }
 
-// Splits 'text', `${a}/b` and a + '/b' into their parts.
 function partsOf(node: Node): Array<string | Node> | null {
     const text = stringValue(node);
     if (text !== null) return [text];

@@ -75,7 +75,6 @@ export function displayEnvUpdate({ files, added, removed }: EnvUpdate): void {
     );
 }
 
-// The size of a change in lines, such as "+3 -1". Empty when it is not known.
 function linesOf({ kind, added, removed }: FileChange): string {
     if (kind === 'created') return `+${added}`;
     if (kind === 'deleted') return `-${removed}`;

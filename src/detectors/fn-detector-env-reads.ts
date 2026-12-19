@@ -19,9 +19,7 @@ const ENV_NAME = /^[A-Z][A-Z0-9_]*$/;
 const MAX_NAME_CHARS = 200;
 const ENV_TEMPLATE =
     /^(\w+\/)?(\.env[\w.-]*\.(example|sample|template|dist)|(example|sample)\.env|env\.example)$/;
-// Objects that hold the variables, such as env, config.env or envVars.
 const ENV_OBJECT = /(^|\.)(env|envs|envVars)$/i;
-// Calls such as config.get('X'), getEnv('X') and requireEnv('X').
 const ENV_GETTER = /(^|\.)((config|configService)\.(get|getOrThrow)|\w*env\w*(\.\w+)?)$/i;
 // Calls that pass all variables on, such as to a child process or a validation schema.
 const PASSES_ALL =
@@ -58,7 +56,6 @@ export function findDynamicEnvReads(project: Project): DynamicEnvRead[] {
     });
 }
 
-// Covers process.env[name], Object.keys(process.env), { ...process.env } and for-in loops.
 function readsUnknownNames(
     source: SourceFile,
     node: Node,
@@ -82,10 +79,7 @@ function readsUnknownNames(
     return false;
 }
 
-/**
- * Returns the names behind process.env[key] when key comes from a list of strings,
- * as in a forEach() callback or a for-of loop.
- */
+/** Returns the names behind process.env[key] when key comes from a list of strings. */
 function listedNames(source: SourceFile, node: Node, aliases: Set<string>): string[] {
     const isMember = node.type === 'MemberExpression' || node.type === 'OptionalMemberExpression';
     if (!isMember || !node.computed || node.property.type !== 'Identifier') return [];
@@ -121,7 +115,6 @@ function declares(node: Node, name: string): boolean {
     return node.type === 'Identifier' && node.name === name;
 }
 
-// The value of a constant, or the function with this name, in the same file.
 function declaredValue(source: SourceFile, name: string): Node | null {
     for (const node of source.nodes) {
         if (node.type === 'FunctionDeclaration' && node.id?.name === name) return node;
@@ -131,14 +124,13 @@ function declaredValue(source: SourceFile, name: string): Node | null {
     return null;
 }
 
-// The strings of an array literal, directly or through a variable in the same file.
 function stringsOf(source: SourceFile, node: Node): string[] {
     const value = node.type === 'Identifier' ? declaredValue(source, node.name) : node;
     const names = value ? listedStrings(unwrap(value)) : null;
     return names?.every((name) => ENV_NAME.test(name)) ? names : [];
 }
 
-// Covers ['A', ...(isProduction ? ['B'] : [])]. Returns null when a part is unknown.
+// Returns null when a part is unknown.
 function listedStrings(node: Node | null): string[] | null {
     if (node?.type === 'ConditionalExpression') {
         const both = [listedStrings(node.consequent), listedStrings(node.alternate)];
@@ -176,7 +168,6 @@ function isInEnvHelper(source: SourceFile, node: Node): boolean {
     return false;
 }
 
-// Covers readNumber(env, name), where env[name] gets both parts from the call.
 function takesObjectAndName(params: Node[], read: Node): boolean {
     if (read.type !== 'MemberExpression' && read.type !== 'OptionalMemberExpression') return false;
     const names = params.map((param) =>
@@ -240,7 +231,6 @@ function findMentions(project: Project, names: string[]): EnvRead[] {
             });
         }
     }
-    // Keeps the order of the template, as before.
     return names.flatMap((name) => mentions.filter((read) => read.name === name));
 }
 
@@ -315,7 +305,6 @@ function findReadsInFile(source: SourceFile, textOf: TextReader): EnvRead[] {
                     fallback: stringValue(fallback) ?? undefined,
                 });
             }
-            // Covers readNumber(process.env, 'LIMIT', 10).
             const [object, key, value] = node.arguments;
             const helperName = isEnvObject(object, aliases) ? stringValue(key) : null;
             if (helperName) {
@@ -336,8 +325,6 @@ function findReadsInFile(source: SourceFile, textOf: TextReader): EnvRead[] {
     return reads;
 }
 
-// Names such as env in: const env = process.env, import { env } from 'node:process', or
-// function load(env = process.env).
 function envAliases(source: SourceFile): Set<string> {
     const aliases = new Set<string>();
     for (const { module, names } of source.imports) {
@@ -393,7 +380,6 @@ function destructuredNames(pattern: Node): Array<[name: string, fallback: Node |
     });
 }
 
-// Finds the value in: process.env.X || value. Looks through calls such as Number(...).
 function fallbackNode(source: SourceFile, node: Node): Node | null {
     let child = node;
     for (const parent of ancestorsOf(source, node)) {
@@ -401,7 +387,6 @@ function fallbackNode(source: SourceFile, node: Node): Node | null {
             (parent.type === 'LogicalExpression' && parent.operator !== '&&') ||
             (parent.type === 'AssignmentExpression' && /^(\?\?|\|\|)=$/.test(parent.operator));
         if (isDefault) return parent.left === child ? parent.right : null;
-        // Covers process.env.X?.split(',') || value.
         const isWrapper =
             parent.type === 'MemberExpression' ||
             parent.type === 'OptionalMemberExpression' ||
@@ -451,11 +436,8 @@ function isCondition(source: SourceFile, node: Node): boolean {
     return false;
 }
 
-// Covers the second read in: process.env.X ? process.env.X : 'default',
-// and reads in the block of if (a && process.env.X) { ... }.
 function isGuarded(source: SourceFile, node: Node): boolean {
     const name = nameOf(node);
-    // A call such as config.get('X') has no name to compare.
     if (!name) return false;
     let child = node;
     for (const parent of ancestorsOf(source, node)) {
@@ -485,14 +467,11 @@ function envSchemas(call: Node): Node[] {
     });
 }
 
-// Covers chained calls, such as Joi.object().keys({ ... }).
 function calleeEnd(call: Node): string {
     if (call.type !== 'CallExpression' || call.callee.type !== 'MemberExpression') return '';
     return `.${nameOf(call.callee.property)}`;
 }
 
-// Lists the nodes of a rule, and of the constant or helper function in the same file behind it,
-// as in RATE_LIMIT: intFromString('10').
 function* ruleNodes(source: SourceFile, rule: Node, depth = 0): Generator<Node> {
     yield* descendants(rule);
     if (depth > MAX_RULE_DEPTH) return;

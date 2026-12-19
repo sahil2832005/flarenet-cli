@@ -1,7 +1,6 @@
 import type { Project, SourceFile } from '../types/fn-type-project.js';
 import { importsModule } from './fn-util-ast.js';
 
-/** Libraries that load files from a folder. */
 export const AUTOLOADERS = [
     '@fastify/autoload',
     'fastify-autoload',

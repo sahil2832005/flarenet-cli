@@ -41,9 +41,7 @@ interface Mount {
     node: Node;
     file: string;
     receiver: string;
-    /** Null when the code does not show it. */
     prefix: string | null;
-    /** Id of the mounted router, from routerId(). */
     target: string;
 }
 
@@ -126,8 +124,7 @@ function findRoutes(
     });
 }
 
-// Names the apps of a file that starts the loader. Their own routes get no prefix.
-// Covers const app = fastify(options).withTypeProvider().
+// The app that starts the loader gets no prefix for its own routes.
 function findLoadingApps(source: SourceFile): Set<string> {
     const apps = new Set<string>();
     if (!AUTOLOADERS.some((name) => importsModule(source, name))) return apps;
@@ -144,11 +141,9 @@ function findLoadingApps(source: SourceFile): Set<string> {
     return apps;
 }
 
-// Covers app.get('/health') and fastify.route({ url: '/health' }).
 function routePathOf(source: SourceFile, node: Node, textOf: TextReader): string | null {
     if (node.type === 'CallExpression') {
         const callee = nameOf(node.callee);
-        // Covers router.route('/health').get(handler).
         const isChained = callee.endsWith('.route');
         if (isChained || (ROUTE_METHOD.test(callee) && node.arguments.length > 1)) {
             return textOf(source, node.arguments[0]);
@@ -161,8 +156,7 @@ function routePathOf(source: SourceFile, node: Node, textOf: TextReader): string
     return null;
 }
 
-// Covers req.url === '/health' in a plain http server. In a framework, middleware uses this
-// check to skip the health route, so it does not prove that the route exists.
+// Plain http servers only. In a framework, middleware compares the URL to skip the route.
 function findUrlChecks(source: SourceFile): Route[] {
     return source.nodes.flatMap((node) => {
         if (node.type !== 'BinaryExpression') return [];
@@ -172,7 +166,6 @@ function findUrlChecks(source: SourceFile): Route[] {
     });
 }
 
-// Maps the routers of a file to their own prefix, as in new Router({ prefix: '/api' }).
 function findRouters(source: SourceFile, textOf: TextReader): Map<string, string> {
     const routers = new Map<string, string>();
     for (const node of source.nodes) {
@@ -190,7 +183,6 @@ function routerId(file: string, name: string): string {
     return `${file}#${name}`;
 }
 
-// Covers app.use('/api', router) and fastify.register(routes, { prefix: '/api' }).
 function findMounts(project: Project, source: SourceFile, textOf: TextReader): Mount[] {
     const mounts: Mount[] = [];
     const routers = findRouters(source, textOf);
@@ -227,12 +219,11 @@ function importedModule(source: SourceFile, node: Node): string | null {
     return local && match ? match.module : null;
 }
 
-// Returns the first name in router, router.routes() and createRouter().
 function localName(node: Node): string {
     return nameOf(node.type === 'CallExpression' ? node.callee : node).split('.')[0];
 }
 
-// Follows the mounts of a router up to the app. Returns nothing when they cannot be followed.
+// Returns nothing when the mounts cannot be followed up to the app.
 function findPrefixes(file: string, router: string, mounts: Mount[], depth = 0): string[] {
     if (depth > MAX_MOUNT_DEPTH) return [];
     const ids = [routerId(file, router), file];
@@ -250,7 +241,6 @@ function findPrefixes(file: string, router: string, mounts: Mount[], depth = 0):
     });
 }
 
-// Covers @Controller('health') with @Get(), and setGlobalPrefix('api').
 function findNestRoutes(source: SourceFile, globalPrefix: GlobalPrefix): Route[] {
     const routes: Route[] = [];
     const { prefix, certain } = globalPrefix;

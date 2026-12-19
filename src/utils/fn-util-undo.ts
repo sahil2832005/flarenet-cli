@@ -14,7 +14,6 @@ import {
 const RECORD_FILE = 'undo.json';
 const COPIES_DIR = 'files';
 
-/** One file that undo puts back. */
 interface UndoFile {
     file: string;
     kind: FileChange['kind'];
@@ -27,7 +26,6 @@ interface UndoFile {
 /** What the last run changed, kept outside the project so that the repository stays clean. */
 export interface UndoRecord {
     projectPath: string;
-    /** Start of the run. */
     savedAt: string;
     /** True when the run was stopped before it could save what it changed. */
     interrupted: boolean;
@@ -117,10 +115,7 @@ export async function findEditedSince(record: UndoRecord): Promise<string[]> {
     return edited;
 }
 
-/**
- * Puts every file back as it was before the run. Returns the files it could not put back, and
- * keeps their copies, so that undo can run again.
- */
+/** Puts every file back. Returns the files that it could not, and keeps their copies. */
 export async function applyUndo(record: UndoRecord, home = os.homedir()): Promise<string[]> {
     const dir = recordDir(record.projectPath, home);
     const missing: UndoFile[] = [];
@@ -179,7 +174,6 @@ function previousDir(dir: string): string {
     return `${dir}.previous`;
 }
 
-// One folder for each project, named by its path.
 function recordDir(projectPath: string, home: string): string {
     const resolved = path.resolve(projectPath);
     const key = process.platform === 'win32' ? resolved.toLowerCase() : resolved;

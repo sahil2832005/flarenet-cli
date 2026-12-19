@@ -51,7 +51,6 @@ function findMissingFile({ project, commands }: ProjectFacts): Issue[] {
     ];
 }
 
-// Covers require('ts-node/register') at the top of a JavaScript file.
 function findLoaders({ project }: ProjectFacts): Issue[] {
     return project.sources.flatMap((source): Issue[] => {
         const loader = TYPESCRIPT_LOADERS.find((name) => importsModule(source, name));

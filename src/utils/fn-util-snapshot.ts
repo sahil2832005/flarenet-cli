@@ -64,7 +64,6 @@ export interface Snapshot {
     files: Map<string, SnapshotFile>;
 }
 
-/** A file that differs from a snapshot. */
 export interface FileChange extends LineCount {
     file: string;
     kind: 'changed' | 'created' | 'deleted';
@@ -129,7 +128,6 @@ export async function findChanges(snapshot: Snapshot): Promise<FileChange[]> {
 
         const kind = before ? 'changed' : 'created';
         const after = await readSmall(fullPath);
-        // Lines are counted only when both sides are known.
         const lines = after && before?.content !== null ? countLines(before?.content, after) : NONE;
         changes.push({ file, kind, hash, ...lines });
     }
@@ -154,7 +152,7 @@ export async function restoreFiles(snapshot: Snapshot, files: string[]): Promise
     return missing;
 }
 
-/** Hash of a file, or null when it does not exist. */
+/** Returns the hash of a file, or null when it does not exist. */
 export async function hashFile(fullPath: string): Promise<string | null> {
     const stats = await statFile(fullPath);
     return stats ? hashWithStats(fullPath, stats) : null;
@@ -191,7 +189,6 @@ async function readSmall(fullPath: string): Promise<Buffer | null> {
     return stats && stats.size <= MAX_KEPT_FILE ? fs.readFile(fullPath) : null;
 }
 
-// Counts the lines that only one side has. Enough to show how large a change is.
 function countLines(before: Buffer | null | undefined, after: Buffer | null): LineCount {
     const counts = new Map<string, number>();
     for (const line of linesOf(before ?? null)) {

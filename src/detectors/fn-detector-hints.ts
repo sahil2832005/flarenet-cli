@@ -46,10 +46,7 @@ const OWN_VARIABLES: Record<ServiceType, RegExp> = {
     redis: /(^|_)(REDIS|VALKEY)_?(URL|URI|HOST)$/,
 };
 
-/**
- * Finds signs of a service that the detectors did not find, such as a driver that is not on
- * our lists. Each one becomes a question, never a service, so that nothing is created by guess.
- */
+/** Finds signs of a service that the detectors missed. Each one becomes a question. */
 export function findServiceHints(
     project: Project,
     envReads: EnvRead[],
@@ -94,7 +91,6 @@ function findUnknownDrivers(project: Project): Hint[] {
     });
 }
 
-// Covers DATABASE_URL=postgres://user:pass@localhost/app in .env.example.
 function findTemplateUrls(project: Project, envReads: EnvRead[], services: Service[]): Hint[] {
     const read = new Set(envReads.map(({ name }) => name));
     // A template can be older than the code. A variable that a service uses is that service's.

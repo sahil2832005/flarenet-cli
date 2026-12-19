@@ -31,7 +31,6 @@ const TOOL_CONFIG = /^(?!drizzle|prisma)[^/]+\.config\.([\w-]+\.)?[mc]?[jt]s$/;
 
 // Longer than any command line that Windows accepts.
 const MAX_TEXT_CHARS = 10_000;
-// Fields of package.json that hold a text, and fields that hold texts by name.
 const TEXT_FIELDS = ['name', 'main', 'type', 'packageManager'];
 const TEXT_MAP_FIELDS = [
     'scripts',
@@ -126,7 +125,6 @@ async function readPackage(projectPath: string): Promise<PackageJson> {
     return Object.fromEntries(Object.entries(content).flatMap(readField));
 }
 
-// Leaves out values of the wrong type, such as a number as a script, and cuts long ones.
 function readField([name, value]: [string, unknown]): Array<[string, unknown]> {
     if (TEXT_FIELDS.includes(name)) return isText(value) ? [[name, cut(value)]] : [];
     if (name === 'imports') return isObject(value) ? [[name, value]] : [];
@@ -147,7 +145,7 @@ async function listFiles(projectPath: string): Promise<string[]> {
     return files.filter((file) => !IGNORED_DIRS.test(file)).sort();
 }
 
-// Git leaves out ignored files, such as a local .env. Returns null outside a repository.
+// Git leaves out ignored files. Returns null outside a repository.
 async function listGitFiles(projectPath: string): Promise<string[] | null> {
     const files = await gitFiles(projectPath, ['--cached', '--others', '--exclude-standard']);
     if (!files?.includes('package.json')) return null;
@@ -205,7 +203,6 @@ function isInProcessDir(file: string, dirs: string[]): boolean {
     );
 }
 
-// Folders with their own package.json, such as packages/web.
 function findPackageDirs(files: string[]): Set<string> {
     const names = files.filter((file) => file.endsWith('/package.json'));
     return new Set(names.map((file) => path.posix.dirname(file)));

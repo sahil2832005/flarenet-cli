@@ -43,7 +43,6 @@ async function runScan(projectPath: string, options: ScanOptions): Promise<void>
         showResults(result);
     }
 
-    // CI and scripts can use the exit code.
     const cannotHost = result.unsupported.length > 0 || result.unreadable.length > 0;
     process.exitCode = isBlocked || cannotHost ? 1 : 0;
 }

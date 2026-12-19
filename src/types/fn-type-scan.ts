@@ -26,7 +26,6 @@ export interface CheckResult {
     passed: string[];
 }
 
-/** One place where the code reads an environment variable. */
 export interface EnvRead {
     name: string;
     file: string;
@@ -35,7 +34,6 @@ export interface EnvRead {
     optional: boolean;
     /** True for a validation schema, which decides better than a single read. */
     declared: boolean;
-    /** Default value, when it is a plain string. */
     fallback?: string;
 }
 
@@ -59,7 +57,6 @@ export interface Commands {
     worker?: string;
 }
 
-/** Something the code does not answer. The user has to decide. */
 export interface Question {
     field: string;
     message: string;
@@ -71,7 +68,6 @@ export interface Question {
 /** Answers of the user, by question field. Lists hold variable names. */
 export type Answers = Record<string, string | string[]>;
 
-/** An answer that the AI review found wrong, with the answer that the code shows. */
 export interface ReviewNote {
     field: string;
     suggestion: string | string[];
@@ -88,7 +84,6 @@ export interface Runtime {
     packageManager: PackageManager | null;
 }
 
-/** A call that starts a web server. */
 export interface ServerListen {
     file: string;
     line: number;
@@ -131,11 +126,8 @@ export interface ScanResult extends CheckResult {
     framework: string;
     /** What flarenet.json contains once the issues are fixed. */
     config: FlarenetConfig;
-    /** Names of the environment variables that the code reads. */
     variables: string[];
     questions: Question[];
-    /** Parts of the project that FlareNet cannot host yet. */
     unsupported: string[];
-    /** Files of the app with a syntax error. The rest of the result may be wrong. */
     unreadable: UnreadableFile[];
 }

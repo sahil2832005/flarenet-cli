@@ -18,7 +18,7 @@ const EDIT_TOOLS = [...READ_TOOLS, 'Edit', 'Write'];
 const PERSONAL_PLANS = ['free', 'pro', 'max', 'ultra'];
 const PRIVACY_SETTINGS = 'https://claude.ai/settings/data-privacy-controls';
 
-/** Older versions have known security holes that a project can use, or no --restricted. */
+/** Older versions have known security holes, or no --restricted. */
 export const MIN_CLAUDE_CODE = '2.1.251';
 
 /** What Claude Code may do: only read the project, or also edit its files. */
@@ -31,13 +31,12 @@ export const INSTALL_COMMAND =
         : 'curl -fsSL https://claude.ai/install.sh | bash';
 
 export interface ClaudeCodeStatus {
-    /** Full path of Claude Code, or null when it is not installed. */
+    /** Null when it is not installed. */
     command: string | null;
     /** True when it is older than the CLI accepts. The login is then not checked. */
     outdated?: boolean;
-    /** True for every way to sign in that Claude Code supports. The CLI does not choose one. */
     loggedIn: boolean;
-    /** Plan of the account, such as "pro". The email and organization are never read. */
+    /** Such as "pro". The email and organization are never read. */
     plan?: string;
     /** Where an API key comes from, such as ANTHROPIC_API_KEY. The key itself is never read. */
     apiKeySource?: string;
@@ -49,7 +48,6 @@ interface ClaudeCodeReply {
     structured_output?: unknown;
 }
 
-// One line of the stream-json output.
 interface StreamEvent extends ClaudeCodeReply {
     type?: string;
     message?: { content?: ContentBlock[] };
@@ -268,7 +266,6 @@ function parseJson(text: string): unknown {
     }
 }
 
-// Shows a file of the project as src/main.ts instead of its full path.
 function relativePaths(input: Record<string, unknown>, projectPath: string): object {
     const entries = Object.entries(input).map(([key, value]) => {
         if (typeof value !== 'string' || !path.isAbsolute(value)) return [key, value];

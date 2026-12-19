@@ -19,7 +19,6 @@ export interface PackageJson {
 }
 
 export interface ImportedName {
-    /** Name in the file. */
     local: string;
     /** Name in the module. "default" or "*" for the whole module. */
     imported: string;
@@ -41,13 +40,11 @@ export interface SourceFile {
 
 export type ProcessRole = 'web' | 'worker' | 'release' | 'other';
 
-/** A process that the app runs in production. */
 export interface AppProcess {
     name: string;
     command: string;
     source: 'package.json' | 'Procfile' | 'PM2' | 'Dockerfile';
     role: ProcessRole;
-    /** Files that the command starts, as written in the command. */
     files: string[];
 }
 
@@ -69,7 +66,6 @@ export interface Project {
     pkg: PackageJson;
     /** Every project file, relative to the project, with forward slashes. */
     files: string[];
-    /** Content of config files, by path. */
     configs: Map<string, string>;
     /** Parsed code that runs in production. */
     sources: SourceFile[];

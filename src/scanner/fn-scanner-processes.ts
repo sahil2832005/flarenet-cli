@@ -36,7 +36,6 @@ function fromScripts(scripts: Record<string, string>): AppProcess[] {
         }));
 }
 
-// Lines such as "web: node index.js" and "worker: node worker.js".
 function fromProcfile(content: string, scripts: Record<string, string>): AppProcess[] {
     return [...content.matchAll(PROCFILE_LINE)].map(([, name, command]) => ({
         name,
@@ -61,7 +60,6 @@ function fromPm2(configs: Map<string, string>): AppProcess[] {
     }));
 }
 
-// Covers CMD ["node", "dist/main.js"], CMD node dist/main.js and CMD ["npm", "start"].
 function fromDockerfile(content: string, scripts: Record<string, string>): AppProcess[] {
     const matches = [...content.matchAll(DOCKER_COMMAND)];
     const last = matches.at(-1)?.[1].trim();

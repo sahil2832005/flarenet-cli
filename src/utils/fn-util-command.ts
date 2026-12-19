@@ -74,7 +74,6 @@ function removeDotenvArgs(words: string[]): void {
     if (separator !== -1) words.splice(0, separator + 1);
 }
 
-// Returns the name of the script that a step such as npm run build calls.
 function calledScript(step: CommandStep, scripts: Record<string, string>): string | undefined {
     if (!SCRIPT_RUNNERS.includes(step.binary)) return undefined;
     const [first, second] = step.args;

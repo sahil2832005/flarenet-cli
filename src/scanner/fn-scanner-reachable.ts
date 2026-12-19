@@ -31,10 +31,7 @@ interface Reachable {
     sideFiles: Set<string>;
 }
 
-/**
- * Keeps the files that the app loads, so that unused scripts do not count as needs.
- * Keeps every file when the imports cannot be followed for certain.
- */
+/** Keeps the files that the app loads, or all when the imports cannot be followed. */
 export function selectReachable(project: Project): Reachable {
     const everything = { sources: project.sources, sideFiles: new Set<string>() };
     const coreEntries = findEntries(project, ({ role }) => role !== 'other');
@@ -76,7 +73,6 @@ function followImports(project: Project, entries: string[]): Set<string> | null 
     return reachable;
 }
 
-// The files that the processes run, or the usual main file for the core processes.
 function findEntries(project: Project, matches: (process: AppProcess) => boolean): string[] {
     const isCore = matches({ role: 'web' } as AppProcess);
     const named = project.processes
@@ -90,7 +86,6 @@ function findEntries(project: Project, matches: (process: AppProcess) => boolean
     return entry ? [entry] : [];
 }
 
-// Maps build output to its source, such as dist/server.js to src/server.ts.
 function findSource(project: Project, file: string): string | null {
     if (!file || !/^[\w./-]+$/.test(file)) return null;
     const normalized = path.posix.normalize(file);
@@ -104,7 +99,6 @@ function findSource(project: Project, file: string): string | null {
     return null;
 }
 
-// Calls that start a file in a new thread or process.
 const STARTERS: Array<{ module: string; imported: string }> = [
     { module: 'worker_threads', imported: 'Worker' },
     { module: 'node:worker_threads', imported: 'Worker' },
@@ -114,10 +108,7 @@ const STARTERS: Array<{ module: string; imported: string }> = [
     { module: 'piscina', imported: 'Piscina' },
 ];
 
-/**
- * Finds the files that a file starts as a thread or a child process, as in
- * new Worker('./job.js'). Returns null when a path cannot be worked out.
- */
+/** Finds the files that a file starts as a process. Null when a path is unknown. */
 function startedFiles(project: Project, source: SourceFile): string[] | null {
     const starters = new Set(
         STARTERS.flatMap(({ module, imported }) => [
@@ -142,7 +133,6 @@ function startedFiles(project: Project, source: SourceFile): string[] | null {
     return files;
 }
 
-// Covers './job.js', path.join(__dirname, 'job.js') and new URL('./job.js', import.meta.url).
 function filePathOf(node: Node | undefined): string | null {
     const text = stringValue(node);
     if (text !== null) return text.startsWith('.') ? text : `./${text}`;
@@ -157,7 +147,6 @@ function filePathOf(node: Node | undefined): string | null {
     return parts.every((part) => part !== null) ? `./${parts.join('/')}` : null;
 }
 
-// Covers require(name), import(name) and libraries that load a folder.
 function loadsDynamically(source: SourceFile): boolean {
     if (AUTOLOADERS.some((name) => importsModule(source, name))) return true;
     return source.nodes.some((node) => {

@@ -73,7 +73,6 @@ export function checkOutput({ project, commands }: ProjectFacts): CheckResult {
     );
 }
 
-// Null when the scan cannot tell, such as when tsconfig.json extends a package.
 function outputFormat(options: CompilerOptions, pkg: PackageJson): 'esm' | 'commonjs' | null {
     const module = options.module?.toLowerCase();
     if (!module) {

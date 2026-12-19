@@ -6,9 +6,7 @@ const CI_FILE = /^\.github\//;
 /** Files that still set the variables from before a fix. Holds names only, never values. */
 export interface EnvUpdate {
     files: string[];
-    /** Variables that the code reads now, and that have no default. */
     added: string[];
-    /** Variables that the code no longer reads. */
     removed: string[];
 }
 
