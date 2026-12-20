@@ -149,7 +149,10 @@ async function fixWithAgent(
     session.agentRan = true;
     displayChanges(run.changes, run.reverted);
     await saveUndo(session.baseline);
-    p.log.info(`Put back every file of this run with: ${commandFor('undo', session.projectPath)}`);
+    if (run.changes.length > 0) {
+        const undo = commandFor('undo', session.projectPath);
+        p.log.info(`Put back every file of this run with: ${undo}`);
+    }
     displayInstallRisks(run);
     if (run.dependenciesChanged) {
         session.install = `${result.config.runtime.packageManager} install`;
