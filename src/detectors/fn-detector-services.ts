@@ -107,15 +107,16 @@ export function standardUrlName(type: ServiceType, services: Service[]): string 
 /** Drivers that only work with the cloud service of one vendor. */
 export const VENDOR_DRIVERS = ['@neondatabase/serverless', '@vercel/postgres', '@upstash/redis'];
 
-const DIALECTS: Record<string, ServiceType> = {
-    postgres: 'postgres',
-    postgresql: 'postgres',
-    pg: 'postgres',
-    mysql: 'mysql',
-    mysql2: 'mysql',
-    mariadb: 'mysql',
-    mongodb: 'mongodb',
-};
+// A Map, because a name from the project can be one that every object has.
+const DIALECTS = new Map<string, ServiceType>([
+    ['postgres', 'postgres'],
+    ['postgresql', 'postgres'],
+    ['pg', 'postgres'],
+    ['mysql', 'mysql'],
+    ['mysql2', 'mysql'],
+    ['mariadb', 'mysql'],
+    ['mongodb', 'mongodb'],
+]);
 
 const DIALECT_PROPERTIES: Array<{ module: string; property: string }> = [
     { module: 'typeorm', property: 'type' },
@@ -259,7 +260,7 @@ function findPrismaDatabase(
         if (!file.endsWith('.prisma')) continue;
         const datasource = findPrismaDatasource(content);
         const provider = /provider\s*=\s*"(\w+)"/.exec(datasource)?.[1];
-        const type = DIALECTS[provider ?? ''];
+        const type = DIALECTS.get(provider ?? '');
         if (!type) continue;
 
         const env = /\burl\s*=\s*env\("(\w+)"\)/.exec(datasource)?.[1] ?? null;
@@ -269,9 +270,10 @@ function findPrismaDatabase(
 }
 
 function findDialects(project: Project): Array<{ type: ServiceType; file: string }> {
-    return findDialectValues(project)
-        .map(({ name, file }) => ({ type: DIALECTS[name], file }))
-        .filter(({ type }) => type);
+    return findDialectValues(project).flatMap(({ name, file }) => {
+        const type = DIALECTS.get(name);
+        return type ? [{ type, file }] : [];
+    });
 }
 
 /** Lists the database names in the ORM settings, such as "postgres" or "sqlite". */

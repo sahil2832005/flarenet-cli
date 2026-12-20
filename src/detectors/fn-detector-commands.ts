@@ -44,6 +44,8 @@ const DEV_MIGRATION =
 // Covers scripts with another name, such as "db:run": "typeorm migration:run".
 const APPLIES_MIGRATIONS =
     /\b(migration:run|prisma migrate deploy|drizzle-kit migrate|migrate:latest|sequelize(-cli)? db:migrate|node-pg-migrate up|knex migrate)\b/;
+// Other names would need quotes, or could add a second command.
+const PLAIN_NAME = /^[\w@./:][\w@./:-]*$/;
 const BUILD_OUTPUT = /^(dist|build|out|lib|\.output)\//;
 
 /** Finds the commands that build, start and migrate the app, and that run its worker. */
@@ -142,6 +144,7 @@ function findMigrate(project: Project): string | undefined {
     );
     const other = Object.keys(scripts).find(
         (name) =>
+            PLAIN_NAME.test(name) &&
             !/test|^(pre|post|start|dev)/.test(name) &&
             APPLIES_MIGRATIONS.test(scripts[name]) &&
             !DEV_MIGRATION.test(scripts[name]),
@@ -163,7 +166,7 @@ function findMigrate(project: Project): string | undefined {
 }
 
 // Prisma finds the schema by itself in its default folders or through package.json.
-function prismaMigrate(project: Project): string {
+function prismaMigrate(project: Project): string | undefined {
     const defaults = ['schema.prisma', 'prisma/schema.prisma'];
     const schema = project.files.find((file) => file.endsWith('schema.prisma'));
     const isKnown =
@@ -172,5 +175,6 @@ function prismaMigrate(project: Project): string {
         Boolean(project.pkg.prisma?.schema) ||
         hasFile(project, /^prisma\.config\.[mc]?[jt]s$/);
 
-    return `npx prisma migrate deploy${isKnown ? '' : ` --schema ${schema}`}`;
+    if (isKnown) return 'npx prisma migrate deploy';
+    return PLAIN_NAME.test(schema) ? `npx prisma migrate deploy --schema ${schema}` : undefined;
 }
