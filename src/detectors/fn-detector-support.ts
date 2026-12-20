@@ -1,6 +1,6 @@
 import path from 'node:path';
 import type { Project } from '../types/fn-type-project.js';
-import type { ProjectFacts, Question } from '../types/fn-type-scan.js';
+import type { ProjectFacts, Question, ServiceType } from '../types/fn-type-scan.js';
 import { findImporter, hasDependency, hasFile } from '../utils/fn-util-project.js';
 import { findPackageManagers } from './fn-detector-runtime.js';
 import { findDialectNames, findPrismaDatasource, SQLITE_DRIVERS } from './fn-detector-services.js';
@@ -20,6 +20,11 @@ const FRONTEND_FRAMEWORKS: Array<[module: string, name: string]> = [
     ['@remix-run/node', 'Remix'],
 ];
 
+// The Starter plan runs one copy of the web server, with PostgreSQL and Redis.
+const UNSUPPORTED_SERVICES: Partial<Record<ServiceType, string>> = {
+    mongodb: 'MongoDB',
+    mysql: 'MySQL',
+};
 const UNSUPPORTED_MODULES: Array<[name: string, modules: string[]]> = [
     ['SQLite', SQLITE_DRIVERS],
     ['Microsoft SQL Server', ['mssql', 'tedious']],
@@ -73,12 +78,13 @@ export function detectFramework(project: Project): string {
 
 /** Lists the parts of a project that FlareNet cannot host yet. */
 export function findUnsupported(facts: ProjectFacts): string[] {
-    const { project, services, servers, questions } = facts;
+    const { project, commands, services, servers, questions } = facts;
     const unsupported = UNSUPPORTED_MODULES.filter(([, modules]) =>
         modules.some((module) => findImporter(project, module)),
     ).map(([name]) => name);
 
-    if (services.some(({ type }) => type === 'mongodb')) unsupported.push('MongoDB');
+    unsupported.push(...services.flatMap(({ type }) => UNSUPPORTED_SERVICES[type] ?? []));
+    if (commands.worker) unsupported.push(`A separate worker (${commands.worker})`);
     if (findDialectNames(project).some((name) => name.includes('sqlite'))) {
         unsupported.push('SQLite');
     }

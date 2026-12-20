@@ -1,33 +1,29 @@
 import type { SourceFile } from '../types/fn-type-project.js';
 import type { CheckResult, ProjectFacts } from '../types/fn-type-scan.js';
 import { lineOf, localNames, nameOf } from '../utils/fn-util-ast.js';
-import { checkResult, NOT_APPLICABLE } from '../utils/fn-util-check-result.js';
+import { NOT_APPLICABLE } from '../utils/fn-util-check-result.js';
 
-/** Rule 11: background jobs run outside the web server. */
-export function checkWorker({ project, commands }: ProjectFacts): CheckResult {
-    if (commands.worker) return checkResult([], `Worker command: ${commands.worker}`);
-
+/** Rule 11: a note on background jobs in the web server, which one copy of the app can run. */
+export function checkWorker({ project }: ProjectFacts): CheckResult {
     for (const source of project.sources) {
         const line = findJobProcessor(source);
         if (line === null) continue;
-        return checkResult(
-            [
+        return {
+            issues: [
                 {
                     id: 'worker-in-web-server',
                     rule: 11,
-                    severity: 'critical',
-                    title: 'Background jobs have no worker command',
+                    severity: 'note',
+                    title: 'Background jobs run in the web server',
                     file: source.path,
                     line,
                     current: 'Jobs run in the same process as the web server',
-                    required: 'A "worker" script, such as "node dist/worker.js"',
-                    fix:
-                        'Move the job processors to a separate file that does not start the web ' +
-                        'server. Add a "worker" script that runs it.',
+                    required: 'A separate process for the jobs',
+                    fix: 'Run the job processors in a separate process.',
                 },
             ],
-            '',
-        );
+            passed: [],
+        };
     }
     return NOT_APPLICABLE;
 }

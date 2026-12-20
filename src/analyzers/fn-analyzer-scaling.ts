@@ -9,7 +9,6 @@ import {
     nameOf,
     propertiesOf,
 } from '../utils/fn-util-ast.js';
-import { checkResult } from '../utils/fn-util-check-result.js';
 import { findImporter } from '../utils/fn-util-project.js';
 
 const SOCKET_ADAPTERS = [
@@ -64,8 +63,8 @@ const CRON_JOB: ScalingIssue = {
     rule: 14,
     title: 'A scheduled job runs in the web server',
     current: 'Every copy of the app runs the job',
-    required: 'A job that runs once, outside the web server',
-    fix: 'Move the job to the worker, or to a separate script.',
+    required: 'One process that runs every scheduled job',
+    fix: 'Run the scheduled jobs in one separate process.',
 };
 const SOCKET_SERVER: ScalingIssue = {
     id: 'socket-without-adapter',
@@ -85,7 +84,7 @@ const LARGE_POOL: ScalingIssue = {
     fix: 'Add { maxPoolSize: 10 } to mongoose.connect().',
 };
 
-/** Rules 12 to 16: the app works correctly with more than one copy. */
+/** Rules 12 to 16: notes on code that fails with more than one copy of the app. */
 export function checkScaling({ project }: ProjectFacts): CheckResult {
     const hasAdapter = SOCKET_ADAPTERS.some((name) => findImporter(project, name));
     const issues = project.sources.flatMap((source) => {
@@ -102,7 +101,7 @@ export function checkScaling({ project }: ProjectFacts): CheckResult {
             ...report(LARGE_POOL, isLargePool(source)),
         ];
     });
-    return checkResult([...issues, ...findSeveralPrismaClients(project.sources)], 'Safe to scale');
+    return { issues: [...issues, ...findSeveralPrismaClients(project.sources)], passed: [] };
 }
 
 // A second session without a store is usually the fallback for local development.
@@ -219,5 +218,5 @@ function findCalls(source: SourceFile): Call[] {
 function toIssue(issue: ScalingIssue, source: SourceFile, node: Node): Issue {
     const line = lineOf(node);
     const id = `${issue.id}-${source.path}-${line}`;
-    return { ...issue, id, severity: 'scaling', file: source.path, line };
+    return { ...issue, id, severity: 'note', file: source.path, line };
 }

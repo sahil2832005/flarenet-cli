@@ -2,14 +2,15 @@ import * as p from '@clack/prompts';
 import type { AgentStep } from '../types/fn-type-agent.js';
 import type { EnvUpdate } from '../utils/fn-util-env-files.js';
 import type { FileChange } from '../utils/fn-util-snapshot.js';
-import { pc } from '../utils/fn-util-terminal.js';
+import { pc, terminalWidth } from '../utils/fn-util-terminal.js';
 import { plainText } from '../utils/fn-util-text.js';
-import { countOf, printHeading } from './fn-ui-layout.js';
+import { countOf, printHeading, printRow, wrap } from './fn-ui-layout.js';
 
-const MAX_MESSAGE_LINES = 2;
-const MAX_MESSAGE_WIDTH = 100;
-const MAX_RESULT_WIDTH = 80;
-const MAX_INPUT_WIDTH = 60;
+const MAX_MESSAGE_LINES = 20;
+const MAX_MESSAGE_CHARS = 400;
+const MAX_TARGET_CHARS = 200;
+const TOOL_LABELS: Record<string, string> = { Glob: 'find', Grep: 'search' };
+const TOOL_TARGETS = ['file_path', 'pattern', 'path'];
 const LABEL_WIDTH = 11;
 const MIGRATION = /(^|\/)migrations?\/.+\.(sql|[cm]?[jt]s)$/;
 // A change above these is worth reading in full before a commit.
@@ -77,36 +78,31 @@ function linesOf({ kind, added, removed }: FileChange): string {
     return added || removed ? `+${added} -${removed}` : '';
 }
 
-/** Prints one step of the agent. */
-export function displayStep(step: AgentStep): void {
-    switch (step.type) {
-        case 'tool_call':
-            console.log(
-                `  ${pc.cyan(plainText(step.toolName ?? 'tool'))} ${previewInput(step.content)}`,
-            );
-            return;
-        case 'tool_result':
-            displayToolResult(step);
-            return;
-        case 'message':
-            displayMessage(step.content);
+/** Prints one step of the agent. A step that worked needs no second line. */
+export function displayStep({ type, content, toolName = 'tool', success }: AgentStep): void {
+    if (type === 'message') {
+        displayMessage(content);
+    } else if (type === 'tool_call') {
+        const label = TOOL_LABELS[toolName] ?? toolName.toLowerCase();
+        printRow(pc.cyan, plainText(label), targetOf(content));
+    } else if (!success) {
+        const [firstLine] = content.split('\n');
+        printRow(pc.red, 'failed', pc.dim(plainText(firstLine).slice(0, MAX_TARGET_CHARS)));
     }
-}
-
-function displayToolResult(step: AgentStep): void {
-    const status = step.success ? pc.green('ok') : pc.red('failed');
-    const [firstLine] = step.content.split('\n');
-    console.log(`    ${status} ${pc.dim(plainText(firstLine).slice(0, MAX_RESULT_WIDTH))}`);
 }
 
 function displayMessage(message: string): void {
     const lines = message.split('\n').filter((line) => line.trim());
     for (const line of lines.slice(0, MAX_MESSAGE_LINES)) {
-        if (line.length < MAX_MESSAGE_WIDTH) console.log(`  ${pc.dim(plainText(line))}`);
+        const text = plainText(line.replaceAll('**', '')).slice(0, MAX_MESSAGE_CHARS);
+        for (const part of wrap(text, terminalWidth() - 2)) console.log(`  ${part}`);
     }
 }
 
-function previewInput(json: string): string {
-    const [first] = Object.values(JSON.parse(json) as Record<string, unknown>);
-    return plainText(typeof first === 'string' ? first : json).slice(0, MAX_INPUT_WIDTH);
+function targetOf(json: string): string {
+    const input = JSON.parse(json) as Record<string, unknown>;
+    const target = TOOL_TARGETS.map((name) => input[name]).find(
+        (value) => typeof value === 'string',
+    );
+    return plainText(String(target ?? '')).slice(0, MAX_TARGET_CHARS);
 }

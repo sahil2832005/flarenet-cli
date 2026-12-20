@@ -2,6 +2,8 @@ import type { FlarenetConfig, Issue, ScanResult } from '../types/fn-type-scan.js
 import { pc } from '../utils/fn-util-terminal.js';
 import { commandFor, countOf, printDivider, printHeading, printRow } from './fn-ui-layout.js';
 
+const MAX_PLACES = 3;
+
 /** Prints what the project needs, the state of each rule and the open questions. */
 export function showResults(result: ScanResult): void {
     const { projectName, framework, passed, issues, questions, unsupported, unreadable } = result;
@@ -13,7 +15,9 @@ export function showResults(result: ScanResult): void {
 
     printHeading('Rules');
     for (const message of passed) printRow(pc.green, 'pass', message);
-    for (const issue of issues) showIssue(issue);
+    for (const issue of issues.filter(isCritical)) showIssue(issue);
+
+    showNotes(issues.filter((issue) => !isCritical(issue)));
 
     if (questions.length > 0) printHeading('Questions');
     for (const { message, options } of questions) {
@@ -37,8 +41,9 @@ export function showResults(result: ScanResult): void {
 /** Prints the command to run after a scan. Nothing when the user must change the code first. */
 export function showNextCommand(result: ScanResult, projectPath: string): void {
     if (result.unreadable.length > 0 || result.unsupported.length > 0) return;
-    const fixes =
-        result.issues.length > 0 ? 'Fixes the issues with Claude Code, then writes' : 'Writes';
+    const fixes = result.issues.some(isCritical)
+        ? 'Fixes the issues with Claude Code, then writes'
+        : 'Writes';
     printRow(pc.bold, 'Next', pc.cyan(commandFor('normalize', projectPath)));
     printRow(pc.bold, '', pc.dim(`${fixes} flarenet.json.`));
 }
@@ -70,20 +75,41 @@ function showNeeds({ config }: Pick<ScanResult, 'config'>): void {
     if (optional) printRow(pc.cyan, 'optional', pc.dim(optional));
 }
 
-function showIssue({ severity, rule, title, file, line, fix }: Issue): void {
-    const paint = severity === 'critical' ? pc.red : pc.yellow;
-    printRow(paint, severity, `Rule ${rule}: ${title}`);
-    printRow(pc.dim, '', pc.dim(line ? `${file}:${line}` : file));
-    printRow(pc.dim, '', pc.dim(`Fix: ${fix}`));
+function showIssue(issue: Issue): void {
+    printRow(pc.red, issue.severity, `Rule ${issue.rule}: ${issue.title}`);
+    printRow(pc.dim, '', pc.dim(placeOf(issue)));
+    printRow(pc.dim, '', pc.dim(`Fix: ${issue.fix}`));
+}
+
+function showNotes(notes: Issue[]): void {
+    if (notes.length === 0) return;
+    printHeading('Notes');
+    for (const title of new Set(notes.map((note) => note.title))) {
+        const places = notes.filter((note) => note.title === title).map(placeOf);
+        const more = places.length > MAX_PLACES ? ` and ${places.length - MAX_PLACES} more` : '';
+        printRow(pc.yellow, 'note', title);
+        printRow(pc.dim, '', pc.dim(places.slice(0, MAX_PLACES).join(', ') + more));
+    }
+    const advice =
+        'This works on FlareNet. Change it before you run more than one copy of the app.';
+    printRow(pc.dim, '', advice);
+}
+
+function isCritical({ severity }: Issue): boolean {
+    return severity === 'critical';
+}
+
+function placeOf({ file, line }: Issue): string {
+    return line ? `${file}:${line}` : file;
 }
 
 function countResults({ passed, issues, questions, unsupported, unreadable }: ScanResult): string {
-    const ofSeverity = (severity: Issue['severity']) =>
-        issues.filter((issue) => issue.severity === severity).length;
+    const critical = issues.filter(isCritical).length;
+    const notes = issues.length - critical;
     const counts: Array<[count: number, text: string, paint: (text: string) => string]> = [
         [passed.length, `${passed.length} passed`, pc.green],
-        [ofSeverity('critical'), `${ofSeverity('critical')} critical`, pc.red],
-        [ofSeverity('scaling'), `${ofSeverity('scaling')} scaling`, pc.yellow],
+        [critical, `${critical} critical`, pc.red],
+        [notes, countOf(notes, 'note'), pc.yellow],
         [questions.length, countOf(questions.length, 'question'), pc.cyan],
         [unreadable.length, countOf(unreadable.length, 'syntax error'), pc.red],
         [unsupported.length, `${unsupported.length} not supported`, pc.red],
@@ -95,11 +121,10 @@ function countResults({ passed, issues, questions, unsupported, unreadable }: Sc
 }
 
 function summarize({ issues, questions, unsupported, unreadable }: ScanResult): string {
-    const critical = issues.filter((issue) => issue.severity === 'critical').length;
+    const critical = issues.filter(isCritical).length;
     if (unreadable.length > 0) return pc.red('Fix the syntax errors first.');
     if (unsupported.length > 0) return pc.red('FlareNet cannot host this project yet.');
     if (critical > 0) return pc.red(`Fix ${countOf(critical, 'critical issue')}.`);
     if (questions.length > 0) return pc.yellow('Answer the questions to continue.');
-    if (issues.length > 0) return pc.yellow('Ready to host as a single copy.');
-    return pc.green('Ready to host and scale.');
+    return pc.green('Ready to host.');
 }
