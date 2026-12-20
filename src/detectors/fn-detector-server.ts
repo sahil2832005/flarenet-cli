@@ -1,7 +1,14 @@
 import type { Project, SourceFile } from '../types/fn-type-project.js';
 import type { ServerListen } from '../types/fn-type-scan.js';
 import type { Node } from '../utils/fn-util-ast.js';
-import { descendants, lineOf, nameOf, propertiesOf, stringValue } from '../utils/fn-util-ast.js';
+import {
+    descendants,
+    lineOf,
+    nameOf,
+    propertiesOf,
+    stringValue,
+    valuesOf,
+} from '../utils/fn-util-ast.js';
 
 const HOST_VALUE = /^(localhost|::1?|\d+(\.\d+){3})$/;
 const LISTEN_CALL = /\.listen$/;
@@ -57,12 +64,7 @@ function listenArguments(source: SourceFile, args: Node[]): { port?: Node; host?
 }
 
 function resolveVariable(source: SourceFile, node: Node | undefined): Node | undefined {
-    if (node?.type !== 'Identifier') return node;
-    for (const child of source.nodes) {
-        if (child.type !== 'VariableDeclarator' || child.id.type !== 'Identifier') continue;
-        if (child.id.name === node.name && child.init) return child.init;
-    }
-    return node;
+    return node?.type === 'Identifier' ? (valuesOf(source, node.name)[0] ?? node) : node;
 }
 
 // The default also counts, because HOST is often not set.

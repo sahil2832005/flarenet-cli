@@ -5,6 +5,7 @@ import {
     helperAround,
     helperKey,
     helperOf,
+    MAX_PARAMS,
     type EnvHelper,
     type EnvHelpers,
 } from './fn-detector-env-helpers.js';
@@ -218,19 +219,53 @@ function declares(node: Node, name: string): boolean {
     return node.type === 'Identifier' && node.name === name;
 }
 
-function declaredValue(source: SourceFile, name: string): Node | null {
+interface FileNames {
+    /** The first value of each variable and function. */
+    declared: Map<string, Node | null>;
+    /** Variables that the code passes on as the variables of another program. */
+    childEnvs: Set<string>;
+    /** The names in each list of strings. */
+    lists: Map<Node, string[]>;
+}
+
+const fileNames = new WeakMap<SourceFile, FileNames>();
+
+// Remembered, because one file can have thousands of reads.
+function namesIn(source: SourceFile): FileNames {
+    const known = fileNames.get(source);
+    if (known) return known;
+    const names: FileNames = { declared: new Map(), childEnvs: new Set(), lists: new Map() };
+    const declare = (name: string, value: Node | null) => {
+        if (!names.declared.has(name)) names.declared.set(name, value);
+    };
     for (const node of source.nodes) {
-        if (node.type === 'FunctionDeclaration' && node.id?.name === name) return node;
-        if (node.type !== 'VariableDeclarator' || node.id.type !== 'Identifier') continue;
-        if (node.id.name === name) return node.init ?? null;
+        if (node.type === 'FunctionDeclaration' && node.id) declare(node.id.name, node);
+        if (node.type === 'VariableDeclarator' && node.id.type === 'Identifier') {
+            declare(node.id.name, node.init ?? null);
+        }
+        // Covers const env = { ...process.env, PORT: 1 }, and later run(command, { env }).
+        if (node.type === 'ObjectProperty' && nameOf(node.key) === 'env') {
+            names.childEnvs.add(nameOf(node.value));
+        }
     }
-    return null;
+    fileNames.set(source, names);
+    return names;
+}
+
+function declaredValue(source: SourceFile, name: string): Node | null {
+    return namesIn(source).declared.get(name) ?? null;
 }
 
 function stringsOf(source: SourceFile, node: Node): string[] {
     const value = node.type === 'Identifier' ? declaredValue(source, node.name) : node;
-    const names = value ? listedStrings(unwrap(value)) : null;
-    return names?.every((name) => ENV_NAME.test(name)) ? names : [];
+    if (!value) return [];
+    const { lists } = namesIn(source);
+    const known = lists.get(value);
+    if (known) return known;
+    const names = listedStrings(unwrap(value));
+    const list = names?.every((name) => ENV_NAME.test(name)) ? names : [];
+    lists.set(value, list);
+    return list;
 }
 
 // Returns null when a part is unknown.
@@ -273,6 +308,7 @@ function isInEnvHelper(source: SourceFile, node: Node): boolean {
 
 function takesObjectAndName(params: Node[], read: Node): boolean {
     if (read.type !== 'MemberExpression' && read.type !== 'OptionalMemberExpression') return false;
+    if (params.length > MAX_PARAMS) return false;
     const names = params.map((param) =>
         nameOf(param.type === 'AssignmentPattern' ? param.left : param),
     );
@@ -285,19 +321,11 @@ function isPassedOn(source: SourceFile, node: Node): boolean {
         const isCall = parent.type === 'CallExpression' || parent.type === 'NewExpression';
         if (isCall && PASSES_ALL.test(nameOf(parent.callee))) return true;
         if (parent.type === 'ObjectProperty' && nameOf(parent.key) === 'env') return true;
-        if (parent.type === 'VariableDeclarator') return isChildEnv(source, nameOf(parent.id));
+        if (parent.type === 'VariableDeclarator') {
+            return namesIn(source).childEnvs.has(nameOf(parent.id));
+        }
     }
     return false;
-}
-
-// Covers const env = { ...process.env, PORT: 1 }, and later run(command, { env }).
-function isChildEnv(source: SourceFile, name: string): boolean {
-    return source.nodes.some(
-        (node) =>
-            node.type === 'ObjectProperty' &&
-            nameOf(node.key) === 'env' &&
-            nameOf(node.value) === name,
-    );
 }
 
 // An object named env that the code builds itself, such as a validated copy, is not all of them.
@@ -389,6 +417,7 @@ function keyOf(source: SourceFile, node: Node, textOf: TextReader): string | nul
 function findReadsInFile(source: SourceFile, textOf: TextReader): EnvRead[] {
     const reads: EnvRead[] = [];
     const aliases = envAliases(source);
+    const listed = new Set<string[]>();
 
     const add = (name: string, node: Node, details: Partial<EnvRead>) => {
         if (!ENV_NAME.test(name) && !isDirectRead(node)) return;
@@ -397,7 +426,10 @@ function findReadsInFile(source: SourceFile, textOf: TextReader): EnvRead[] {
     };
 
     for (const node of source.nodes) {
-        for (const name of listedNames(source, node, aliases)) add(name, node, {});
+        const names = listedNames(source, node, aliases);
+        // Many loops over one list say the same as the first.
+        if (!listed.has(names)) names.forEach((name) => add(name, node, {}));
+        listed.add(names);
 
         const variable = envVariable(source, node, aliases, textOf);
         if (variable && !isAssigned(source, node)) {
@@ -564,12 +596,22 @@ function isGuarded(source: SourceFile, node: Node): boolean {
     for (const parent of ancestorsOf(source, node)) {
         const isBranch = parent.type === 'ConditionalExpression' || parent.type === 'IfStatement';
         if (isBranch && parent.test !== child) {
-            const checks = [...descendants(parent.test)].some((item) => nameOf(item) === name);
-            if (checks) return true;
+            if (namesInTest(parent.test).has(name)) return true;
         }
         child = parent;
     }
     return false;
+}
+
+const testNames = new WeakMap<Node, Set<string>>();
+
+// Remembered, because one test can guard thousands of reads.
+function namesInTest(test: Node): Set<string> {
+    const known = testNames.get(test);
+    if (known) return known;
+    const names = new Set([...descendants(test)].map(nameOf));
+    testNames.set(test, names);
+    return names;
 }
 
 // A validation schema describes variables when all of its keys look like variables.
@@ -593,10 +635,46 @@ function calleeEnd(call: Node): string {
     return `.${nameOf(call.callee.property)}`;
 }
 
-function* ruleNodes(source: SourceFile, rule: Node, depth = 0): Generator<Node> {
-    yield* descendants(rule);
-    if (depth > MAX_RULE_DEPTH) return;
+interface RuleSigns {
+    optional: boolean;
+    required: boolean;
+    isJoi: boolean;
+}
 
+const signsByDepth = new WeakMap<Node, Map<number, RuleSigns>>();
+
+// Remembered, because thousands of rules can share one helper.
+function signsOf(source: SourceFile, rule: Node, depth = 0): RuleSigns {
+    const known = signsByDepth.get(rule) ?? new Map<number, RuleSigns>();
+    signsByDepth.set(rule, known);
+    const signs = known.get(depth) ?? readSigns(source, rule, depth);
+    known.set(depth, signs);
+    return signs;
+}
+
+function readSigns(source: SourceFile, rule: Node, depth: number): RuleSigns {
+    const signs: RuleSigns = { optional: false, required: false, isJoi: false };
+    for (const node of descendants(rule)) {
+        if (/^joi\./i.test(nameOf(node))) signs.isJoi = true;
+        if (node.type !== 'CallExpression') continue;
+        const method = calleeEnd(node);
+        if (OPTIONAL_CALL.test(method)) signs.optional = true;
+        if (method === '.required') signs.required = true;
+        const options = propertiesOf(node.arguments[0]);
+        if (options.has('default') || options.has('devDefault')) signs.optional = true;
+    }
+    const value = depth > MAX_RULE_DEPTH ? null : ruleValue(source, rule);
+    if (!value) return signs;
+    const inner = signsOf(source, value, depth + 1);
+    return {
+        optional: signs.optional || inner.optional,
+        required: signs.required || inner.required,
+        isJoi: signs.isJoi || inner.isJoi,
+    };
+}
+
+// The variable or function that a rule starts with, such as port in port.default(3000).
+function ruleValue(source: SourceFile, rule: Node): Node | null {
     let start = unwrap(rule);
     while (start.type === 'CallExpression' && start.callee.type === 'MemberExpression') {
         start = start.callee.object;
@@ -604,29 +682,16 @@ function* ruleNodes(source: SourceFile, rule: Node, depth = 0): Generator<Node> 
     const isCall = start.type === 'CallExpression';
     const name = nameOf(start.type === 'CallExpression' ? start.callee : start);
     const value = name && declaredValue(source, name);
-    if (!value) return;
+    if (!value) return null;
     const isFunction = 'params' in value && 'body' in value;
     // Without every argument, a default inside the helper can be undefined.
     const given = start.type === 'CallExpression' ? start.arguments.length : 0;
-    if (isCall !== isFunction || (isFunction && value.params.length > given)) return;
-    yield* ruleNodes(source, value, depth + 1);
+    const isUsable = isCall === isFunction && (!isFunction || value.params.length <= given);
+    return isUsable ? value : null;
 }
 
 function isOptionalRule(source: SourceFile, rule: Node): boolean {
-    let optional = false;
-    let required = false;
-    let isJoi = false;
-
-    for (const node of ruleNodes(source, rule)) {
-        if (/^joi\./i.test(nameOf(node))) isJoi = true;
-        if (node.type !== 'CallExpression') continue;
-        const method = calleeEnd(node);
-        if (OPTIONAL_CALL.test(method)) optional = true;
-        if (method === '.required') required = true;
-        const options = propertiesOf(node.arguments[0]);
-        if (options.has('default') || options.has('devDefault')) optional = true;
-    }
-
+    const { optional, required, isJoi } = signsOf(source, rule);
     // Joi keys are optional unless they are marked as required.
     return optional || (isJoi && !required);
 }

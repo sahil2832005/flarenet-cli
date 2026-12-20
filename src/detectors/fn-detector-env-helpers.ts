@@ -3,6 +3,8 @@ import { ancestorsOf, descendants, nameOf } from '../utils/fn-util-ast.js';
 import type { Node } from '../utils/fn-util-ast.js';
 
 const FALLBACK_NAME = /default|fallback/i;
+/** More parameters exist only to make the scan slow. */
+export const MAX_PARAMS = 20;
 
 /** A function that reads the variable named by one of its parameters, such as required(name). */
 export interface EnvHelper {
@@ -30,6 +32,7 @@ export function helperAround(
     for (const parent of ancestorsOf(source, node)) {
         if (!('params' in parent) || !Array.isArray(parent.params)) continue;
         const params = parent.params as Node[];
+        if (params.length > MAX_PARAMS) continue;
         const names = params.map(paramName);
         const index = names.indexOf(key);
         if (index === -1) continue;
@@ -68,12 +71,27 @@ export function helperOf(
     const own = helpers.get(helperKey({ file: source.path, name: called }));
     if (own) return own;
 
+    const key = importedKeys(project, source).get(called);
+    return key === undefined ? undefined : helpers.get(key);
+}
+
+const imported = new WeakMap<SourceFile, Map<string, string>>();
+
+// Remembered, because one file can have thousands of calls.
+function importedKeys(project: Project, source: SourceFile): Map<string, string> {
+    const known = imported.get(source);
+    if (known) return known;
+    const keys = new Map<string, string>();
     for (const { module, names } of source.imports) {
-        const name = names.find(({ local }) => local === called)?.imported;
-        const file = name && project.resolve(source.path, module).file;
-        if (file) return helpers.get(helperKey({ file, name }));
+        const { file } = project.resolve(source.path, module);
+        if (!file) continue;
+        for (const name of names) {
+            if (!keys.has(name.local))
+                keys.set(name.local, helperKey({ file, name: name.imported }));
+        }
     }
-    return undefined;
+    imported.set(source, keys);
+    return keys;
 }
 
 const throwing = new WeakMap<Node, boolean>();
