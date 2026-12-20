@@ -88,12 +88,20 @@ Close the database connections before process.exit.
 ### Service connections
 FlareNet creates these services and sets their URL. Read exactly these names:
   PostgreSQL: process.env.DATABASE_URL
+  MongoDB: process.env.MONGODB_URL
   Redis: process.env.REDIS_URL
 Replace separate host, port, user and password settings with the URL.
+Pass the URL to the client as it is. Do not add a database name or an option to it, and do
+not set ssl or tls next to it. The URL already has them.
 When a setting such as REDIS_ENABLED turns the service off by default, change the default:
 the app uses the service when its URL is set.
 Rename the variable in .env.example too. Remove a variable from it when your change means
 that no code reads it any more, such as DB_HOST or APP_PORT.
+
+### Migrations
+Prisma runs prisma/migrations/<timestamp>_<name>/migration.sql in order, and needs
+prisma/migrations/migration_lock.toml with the provider. Write the SQL that Prisma writes for
+the schema: every table, enum, default, index and foreign key, with the same names.
 
 ### Other variables
 Do not rename any other variable. The user enters their values, such as API keys.

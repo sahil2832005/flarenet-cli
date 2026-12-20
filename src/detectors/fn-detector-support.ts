@@ -1,9 +1,16 @@
 import path from 'node:path';
-import type { Project } from '../types/fn-type-project.js';
-import type { ProjectFacts, Question, ServiceType } from '../types/fn-type-scan.js';
+import type { PackageJson, Project } from '../types/fn-type-project.js';
+import type { ProjectFacts, Question, Service, ServiceType } from '../types/fn-type-scan.js';
+import { nameOf, unwrap } from '../utils/fn-util-ast.js';
 import { findImporter, hasDependency, hasFile } from '../utils/fn-util-project.js';
+import { findCloudDatabases } from './fn-detector-cloud.js';
 import { findPackageManagers } from './fn-detector-runtime.js';
-import { findDialectNames, findPrismaDatasource, SQLITE_DRIVERS } from './fn-detector-services.js';
+import {
+    findDialectNames,
+    findPrismaDatasource,
+    SERVICE_NAMES,
+    SQLITE_DRIVERS,
+} from './fn-detector-services.js';
 
 const FRAMEWORKS: Array<[module: string, name: string]> = [
     ['@nestjs/core', 'NestJS'],
@@ -20,11 +27,8 @@ const FRONTEND_FRAMEWORKS: Array<[module: string, name: string]> = [
     ['@remix-run/node', 'Remix'],
 ];
 
-// The Starter plan runs one copy of the web server, with PostgreSQL and Redis.
-const UNSUPPORTED_SERVICES: Partial<Record<ServiceType, string>> = {
-    mongodb: 'MongoDB',
-    mysql: 'MySQL',
-};
+// The Starter plan runs the web server, one of these databases, and Redis.
+const DATABASES: ServiceType[] = ['postgres', 'mongodb'];
 const UNSUPPORTED_MODULES: Array<[name: string, modules: string[]]> = [
     ['SQLite', SQLITE_DRIVERS],
     ['Microsoft SQL Server', ['mssql', 'tedious']],
@@ -35,8 +39,6 @@ const UNSUPPORTED_MODULES: Array<[name: string, modules: string[]]> = [
     ['Kafka', ['kafkajs', 'node-rdkafka', '@confluentinc/kafka-javascript']],
     ['RabbitMQ', ['amqplib', 'amqp-connection-manager']],
     ['Elasticsearch', ['@elastic/elasticsearch', '@opensearch-project/opensearch']],
-    ['Supabase', ['@supabase/supabase-js']],
-    ['Firebase', ['firebase-admin']],
 ];
 
 const EXTERNAL_MODULES: Array<[name: string, modules: string[]]> = [
@@ -53,17 +55,26 @@ const EXTERNAL_MODULES: Array<[name: string, modules: string[]]> = [
     ['Pinecone', ['@pinecone-database/pinecone']],
     ['Qdrant', ['@qdrant/js-client-rest']],
     ['Weaviate', ['weaviate-client', 'weaviate-ts-client']],
+    ['Supabase', ['@supabase/supabase-js']],
+    ['Firebase', ['firebase-admin', 'firebase']],
 ];
 
 /** Asks about services that FlareNet does not host but the user may run elsewhere. */
 export function findExternalServices(project: Project): Question[] {
-    return EXTERNAL_MODULES.filter(([, modules]) =>
-        modules.some((module) => findImporter(project, module)),
+    const databases = findCloudDatabases(project);
+    return EXTERNAL_MODULES.filter(
+        ([name, modules]) =>
+            !databases.includes(name) && modules.some((module) => findImporter(project, module)),
     ).map(([name]) => ({
         field: `external.${name}`,
         message: `The app uses ${name}, which FlareNet does not host. Will you connect your own?`,
         options: ['yes', 'no'],
     }));
+}
+
+/** Returns true when the start script runs "fastify start", which creates the server. */
+export function usesFastifyCli({ scripts }: PackageJson): boolean {
+    return /\bfastify start\b/.test(scripts?.start ?? '');
 }
 
 /** Returns the name of the web framework, or "Node.js" when there is none. */
@@ -83,7 +94,8 @@ export function findUnsupported(facts: ProjectFacts): string[] {
         modules.some((module) => findImporter(project, module)),
     ).map(([name]) => name);
 
-    unsupported.push(...services.flatMap(({ type }) => UNSUPPORTED_SERVICES[type] ?? []));
+    unsupported.push(...findUnsupportedDatabases(project, services));
+    unsupported.push(...findCloudDatabases(project).map((name) => `${name} as the database`));
     if (commands.worker) unsupported.push(`A separate worker (${commands.worker})`);
     if (findDialectNames(project).some((name) => name.includes('sqlite'))) {
         unsupported.push('SQLite');
@@ -104,7 +116,8 @@ export function findUnsupported(facts: ProjectFacts): string[] {
     if (outside.length > 0) {
         unsupported.push(`Packages from outside the repository (${outside.join(', ')})`);
     }
-    const startsServer = servers.length > 0 || hasFile(project, /^bin\/www$/);
+    const startsServer =
+        servers.length > 0 || hasFile(project, /^bin\/www$/) || usesFastifyCli(project.pkg);
     // A server file with a syntax error is not proof that there is no server.
     const canTell = project.unreadable.length === 0;
     if (!frontend && !startsServer && canTell) unsupported.push('Projects without a web server');
@@ -112,6 +125,32 @@ export function findUnsupported(facts: ProjectFacts): string[] {
     // SQLite does not block the app when the user can use another database.
     const canChoose = questions.some(({ field }) => /^needs(\.sqlite)?$/.test(field));
     return [...new Set(unsupported)].filter((name) => name !== 'SQLite' || !canChoose);
+}
+
+function findUnsupportedDatabases(project: Project, services: Service[]): string[] {
+    const found: string[] = [];
+    if (services.some(({ type }) => type === 'mysql')) found.push(SERVICE_NAMES.mysql);
+
+    const databases = services.filter(({ type }) => DATABASES.includes(type));
+    if (databases.length > 1) {
+        const names = databases.map(({ type }) => SERVICE_NAMES[type]).join(' and ');
+        found.push(`More than one database (${names})`);
+    }
+    const usesMongo = services.some(({ type }) => type === 'mongodb');
+    if (usesMongo && usesAtlasSearch(project)) found.push('MongoDB Atlas search');
+    return found;
+}
+
+// A text search has a "$search" too, but with a text: { $text: { $search: 'shoes' } }.
+function usesAtlasSearch(project: Project): boolean {
+    return project.sources.some(({ nodes }) =>
+        nodes.some((node) => {
+            if (node.type !== 'ObjectProperty') return false;
+            const name = nameOf(node.key);
+            if (name === '$vectorSearch' || name === '$searchMeta') return true;
+            return name === '$search' && unwrap(node.value).type === 'ObjectExpression';
+        }),
+    );
 }
 
 function findPrismaProviders(project: Project): string[] {

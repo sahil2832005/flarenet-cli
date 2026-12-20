@@ -10,7 +10,7 @@ import {
 } from '../agent/fn-agent-claude-code.js';
 import { reviewAnswers } from '../agent/fn-agent-review.js';
 import { runAgent, type AgentRun } from '../agent/index.js';
-import type { Answers, ScanResult } from '../types/fn-type-scan.js';
+import type { Answers, Issue, ScanResult } from '../types/fn-type-scan.js';
 import {
     displayChanges,
     displayEnvUpdate,
@@ -21,6 +21,7 @@ import { commandFor } from '../ui/fn-ui-layout.js';
 import { askAboutNotes, askQuestions } from '../ui/fn-ui-questions.js';
 import { showConfig, showResults } from '../ui/fn-ui-results.js';
 import { CLAUDE_FILE, writeClaudeRules } from '../utils/fn-util-claude-md.js';
+import { saveAsUtf8 } from '../utils/fn-util-encoding.js';
 import { findEnvUpdate } from '../utils/fn-util-env-files.js';
 import { errorMessage, exitWithError } from '../utils/fn-util-error.js';
 import { hasUncommittedChanges } from '../utils/fn-util-git.js';
@@ -52,8 +53,10 @@ interface Session {
     baseline?: Snapshot;
 }
 
-// Claude Code cannot delete or install, so the CLI handles the lockfiles with the user.
-const LOCKFILE_ISSUES = new Set(['several-lockfiles', 'missing-lockfile']);
+// Claude Code cannot delete, install or see a null character, so the user handles these issues.
+const USER_ISSUES = /^(several-lockfiles|missing-lockfile|migration-null-)/;
+// Claude Code keeps the encoding of a file, so the CLI converts it.
+const ENCODING_ISSUE = 'migration-encoding';
 
 // New answers can lead to new questions, such as which variable holds a new service URL.
 const MAX_QUESTION_ROUNDS = 2;
@@ -84,6 +87,12 @@ async function runNormalize(projectPath: string, options: NormalizeOptions): Pro
     }
     if (first.issues.some(({ id }) => id === 'several-lockfiles')) {
         if (!(await keepOneLockfile(session))) return;
+        first = await scanOrExit(session.projectPath);
+    }
+
+    const encoding = first.issues.find(({ id }) => id === ENCODING_ISSUE);
+    if (encoding) {
+        if (!(await convertFiles(session, encoding))) return;
         first = await scanOrExit(session.projectPath);
     }
 
@@ -124,7 +133,7 @@ async function fixWithAgent(session: Session, result: ScanResult): Promise<ScanR
     if (missingLockfile) p.log.warn(`No lockfile. ${missingLockfile.fix}`);
     // The app runs with the code of a note, so Claude Code does not change it.
     const issues = result.issues.filter(
-        ({ id, severity }) => severity === 'critical' && !LOCKFILE_ISSUES.has(id),
+        ({ id, severity }) => severity === 'critical' && !USER_ISSUES.test(id),
     );
     if (issues.length === 0) return result;
 
@@ -206,6 +215,28 @@ async function keepOneLockfile(session: Session): Promise<boolean> {
     const changed = await keepManager(projectPath, keep);
     await saveUndo(session.baseline);
     p.log.success(`Changed ${changed.join(', ')}. Commit the change.`);
+    return true;
+}
+
+async function convertFiles(session: Session, { file, files = [file] }: Issue): Promise<boolean> {
+    const { projectPath, options } = session;
+    const names = files.join(', ');
+    if (!options.yes) {
+        if (!isInteractive()) {
+            stop(`Prisma cannot read ${names}. Save it as UTF-8, or run with --yes.`);
+            return false;
+        }
+        const message = `Save ${names} as UTF-8? Prisma cannot read it now.`;
+        if ((await p.confirm({ message })) !== true) {
+            p.outro(pc.dim('Cancelled.'));
+            return false;
+        }
+    }
+    session.baseline ??= await takeSnapshot(projectPath);
+    await startUndo(session.baseline);
+    for (const name of files) await saveAsUtf8(projectPath, name);
+    await saveUndo(session.baseline);
+    p.log.success(`Saved ${names} as UTF-8. The content is the same.`);
     return true;
 }
 

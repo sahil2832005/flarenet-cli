@@ -2,6 +2,13 @@ import type { Project, SourceFile } from '../types/fn-type-project.js';
 import type { DynamicEnvRead, EnvRead } from '../types/fn-type-scan.js';
 import { findConfigEnvReads } from './fn-detector-config-env.js';
 import {
+    helperAround,
+    helperKey,
+    helperOf,
+    type EnvHelper,
+    type EnvHelpers,
+} from './fn-detector-env-helpers.js';
+import {
     ancestorsOf,
     descendants,
     lineOf,
@@ -33,10 +40,12 @@ const OPTIONAL_CALL = /\.(default|optional|nullish|nullable|catch)$/i;
 /** Finds every place where production code reads an environment variable. */
 export function findEnvReads(project: Project): EnvRead[] {
     const textOf = createTextReader(project.sources);
+    const helpers = findHelpers(project);
     const reads = project.sources.flatMap((source) =>
-        findReadsInFile(source, textOf).map((read) =>
-            project.sideFiles.has(read.file) ? { ...read, optional: true } : read,
-        ),
+        [
+            ...findReadsInFile(source, textOf),
+            ...findHelperReads(project, source, textOf, helpers),
+        ].map((read) => (project.sideFiles.has(read.file) ? { ...read, optional: true } : read)),
     );
     reads.push(...findConfigEnvReads(project), ...findLibraryEnvReads(project));
     const named = reads.filter(({ name }) => name.length <= MAX_NAME_CHARS);
@@ -48,12 +57,106 @@ export function findEnvReads(project: Project): EnvRead[] {
 /** Finds the places that read variables by a name that the code builds at runtime. */
 export function findDynamicEnvReads(project: Project): DynamicEnvRead[] {
     const textOf = createTextReader(project.sources);
+    const unclear = findUnclearHelpers(project, textOf);
     return project.sources.flatMap((source) => {
         const aliases = envAliases(source);
+        const isClearRead = (node: Node) => {
+            const helper = helperAround(source, node, keyName(node));
+            return helper !== null && !unclear.has(helperKey(helper));
+        };
         return source.nodes
             .filter((node) => readsUnknownNames(source, node, aliases, textOf))
+            .filter((node) => !isClearRead(node))
             .map((node) => ({ file: source.path, line: lineOf(node) }));
     });
+}
+
+function findHelpers(project: Project): EnvHelpers {
+    const helpers: EnvHelpers = new Map();
+    const add = (helper: EnvHelper | null) => {
+        if (helper && !helpers.has(helperKey(helper))) helpers.set(helperKey(helper), helper);
+    };
+    for (const source of project.sources) {
+        const aliases = envAliases(source);
+        for (const node of source.nodes) {
+            const isMember =
+                node.type === 'MemberExpression' || node.type === 'OptionalMemberExpression';
+            if (!isMember || !isEnvObject(node.object, aliases)) continue;
+            add(helperAround(source, node, keyName(node)));
+        }
+    }
+    // A helper can call another one, such as positive(name) and integer(name).
+    const direct = new Map(helpers);
+    for (const source of project.sources) {
+        for (const node of source.nodes) {
+            const helper = helperOf(project, source, node, direct);
+            if (helper) add(helperAround(source, node, argumentName(node, helper), helper));
+        }
+    }
+    return helpers;
+}
+
+// A helper is clear when every call names its variable in the code.
+function findUnclearHelpers(project: Project, textOf: TextReader): Set<string> {
+    const helpers = findHelpers(project);
+    const called = new Set<string>();
+    const unclear = new Set<string>();
+    const wrappers: Array<[helper: string, wrapper: string]> = [];
+    for (const source of project.sources) {
+        for (const node of source.nodes) {
+            const helper = helperOf(project, source, node, helpers);
+            if (!helper || node.type !== 'CallExpression') continue;
+            called.add(helperKey(helper));
+            const wrapper = helperAround(source, node, argumentName(node, helper), helper);
+            if (wrapper) wrappers.push([helperKey(helper), helperKey(wrapper)]);
+            else if (keyOf(source, node.arguments[helper.index], textOf) === null) {
+                unclear.add(helperKey(helper));
+            }
+        }
+    }
+    for (const key of helpers.keys()) if (!called.has(key)) unclear.add(key);
+    for (const [helper, wrapper] of wrappers) if (unclear.has(wrapper)) unclear.add(helper);
+    return unclear;
+}
+
+function keyName(node: Node): string {
+    const isMember = node.type === 'MemberExpression' || node.type === 'OptionalMemberExpression';
+    return isMember && node.computed ? nameOf(node.property) : '';
+}
+
+function argumentName(call: Node, { index }: EnvHelper): string {
+    return call.type === 'CallExpression' ? nameOf(call.arguments[index]) : '';
+}
+
+function findHelperReads(
+    project: Project,
+    source: SourceFile,
+    textOf: TextReader,
+    helpers: EnvHelpers,
+): EnvRead[] {
+    return source.nodes.flatMap((node): EnvRead[] => {
+        if (node.type !== 'CallExpression' || ENV_GETTER.test(nameOf(node.callee))) return [];
+        const helper = helperOf(project, source, node, helpers);
+        const name = helper && keyOf(source, node.arguments[helper.index], textOf);
+        if (!helper || !name || !ENV_NAME.test(name)) return [];
+
+        const fallback = node.arguments[helper.fallback];
+        return [
+            {
+                name,
+                file: source.path,
+                line: lineOf(node),
+                optional: helper.optional || Boolean(fallback) || isOptionalRead(source, node),
+                declared: false,
+                fallback: literalText(fallback),
+            },
+        ];
+    });
+}
+
+function literalText(node: Node | undefined): string | undefined {
+    if (node?.type === 'BooleanLiteral') return String(node.value);
+    return stringValue(node) ?? undefined;
 }
 
 function readsUnknownNames(
@@ -70,10 +173,10 @@ function readsUnknownNames(
         return listedNames(source, node, aliases).length === 0 && !isInEnvHelper(source, node);
     }
     if (node.type === 'CallExpression' && LISTS_ALL.test(nameOf(node.callee))) {
-        return isEnvObject(node.arguments[0], aliases) && !isPassedOn(source, node);
+        return isAllVariables(node.arguments[0], aliases) && !isPassedOn(source, node);
     }
-    if (node.type === 'ForInStatement') return isEnvObject(node.right, aliases);
-    if (node.type === 'SpreadElement' && isEnvObject(node.argument, aliases)) {
+    if (node.type === 'ForInStatement') return isAllVariables(node.right, aliases);
+    if (node.type === 'SpreadElement' && isAllVariables(node.argument, aliases)) {
         return !isPassedOn(source, node);
     }
     return false;
@@ -181,8 +284,26 @@ function isPassedOn(source: SourceFile, node: Node): boolean {
     for (const parent of ancestorsOf(source, node)) {
         const isCall = parent.type === 'CallExpression' || parent.type === 'NewExpression';
         if (isCall && PASSES_ALL.test(nameOf(parent.callee))) return true;
+        if (parent.type === 'ObjectProperty' && nameOf(parent.key) === 'env') return true;
+        if (parent.type === 'VariableDeclarator') return isChildEnv(source, nameOf(parent.id));
     }
     return false;
+}
+
+// Covers const env = { ...process.env, PORT: 1 }, and later run(command, { env }).
+function isChildEnv(source: SourceFile, name: string): boolean {
+    return source.nodes.some(
+        (node) =>
+            node.type === 'ObjectProperty' &&
+            nameOf(node.key) === 'env' &&
+            nameOf(node.value) === name,
+    );
+}
+
+// An object named env that the code builds itself, such as a validated copy, is not all of them.
+function isAllVariables(node: Node | null | undefined, aliases: Set<string>): boolean {
+    const name = nameOf(node);
+    return name === 'process.env' || aliases.has(name);
 }
 
 /** Lists the variables of the .env templates with their example values. */

@@ -77,6 +77,14 @@ export function isKnownDriver(name: string): boolean {
     return Object.values(DRIVERS).some((drivers) => drivers.includes(name));
 }
 
+/** The name of each service in messages. */
+export const SERVICE_NAMES: Record<ServiceType, string> = {
+    postgres: 'PostgreSQL',
+    mysql: 'MySQL',
+    mongodb: 'MongoDB',
+    redis: 'Redis',
+};
+
 /** The variable that FlareNet sets for each service it creates. */
 const STANDARD_URL_NAMES: Record<ServiceType, string> = {
     postgres: 'DATABASE_URL',
@@ -84,6 +92,11 @@ const STANDARD_URL_NAMES: Record<ServiceType, string> = {
     mongodb: 'MONGODB_URL',
     redis: 'REDIS_URL',
 };
+
+/** Returns true for a database that keeps its data in tables. */
+export function isSql(type: ServiceType): boolean {
+    return type === 'postgres' || type === 'mysql';
+}
 
 /** Returns the standard variable of a service. MySQL next to PostgreSQL gets its own. */
 export function standardUrlName(type: ServiceType, services: Service[]): string {
@@ -309,6 +322,15 @@ export function findUrlNames(type: ServiceType, envReads: EnvRead[]): string[] {
     const names = envReads.map(({ name }) => name).filter((name) => URL_NAMES[type].test(name));
     const common = names.filter((name) => COMMON_URL_NAME.test(name));
     return [...new Set(common.length > 0 ? common : names)];
+}
+
+/** Returns true for a file that can hold the connection settings of a service. */
+export function canConnect(source: SourceFile, type: ServiceType): boolean {
+    const modules = isSql(type) ? [...DRIVERS[type], ...SQL_LIBRARIES] : DRIVERS[type];
+    return (
+        modules.some((module) => importsModule(source, module)) ||
+        (isSql(type) && DIALECT_FILES.test(source.path))
+    );
 }
 
 // A project that supports several databases does not say which one the user runs.

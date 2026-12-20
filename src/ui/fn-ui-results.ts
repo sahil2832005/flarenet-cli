@@ -1,4 +1,5 @@
-import type { FlarenetConfig, Issue, ScanResult } from '../types/fn-type-scan.js';
+import { isSql, SERVICE_NAMES } from '../detectors/fn-detector-services.js';
+import type { FlarenetConfig, Issue, ScanResult, ServiceType } from '../types/fn-type-scan.js';
 import { pc } from '../utils/fn-util-terminal.js';
 import { commandFor, countOf, printDivider, printHeading, printRow } from './fn-ui-layout.js';
 
@@ -11,7 +12,8 @@ export function showResults(result: ScanResult): void {
     printHeading('Project');
     printRow(pc.cyan, 'name', projectName);
     printRow(pc.cyan, 'framework', framework);
-    showNeeds(result);
+    showNeeds(result.config);
+    showConnections(result.config);
 
     printHeading('Rules');
     for (const message of passed) printRow(pc.green, 'pass', message);
@@ -55,20 +57,36 @@ export function showConfig(config: FlarenetConfig): void {
     printRow(pc.cyan, 'node', `${runtime.node} (${runtime.packageManager})`);
     for (const [name, command] of Object.entries(commands)) printRow(pc.cyan, name, command);
     printRow(pc.cyan, 'health', health);
-    showNeeds({ config });
+    showNeeds(config);
+    showConnections(config);
     console.log();
 }
 
-function showNeeds({ config }: Pick<ScanResult, 'config'>): void {
-    const services = Object.entries(config.needs).map(([type, need]) => `${type} (${need.env})`);
+function showNeeds({ needs, commands }: FlarenetConfig): void {
+    const types = Object.keys(needs) as ServiceType[];
+    const rowOf = (type: ServiceType) =>
+        `${SERVICE_NAMES[type]} ${pc.dim(`found in ${needs[type]?.evidence}`)}`;
+
+    printHeading('Your app needs');
+    const databases = types.filter((type) => type !== 'redis');
+    if (databases.length === 0) printRow(pc.cyan, 'database', 'none');
+    for (const type of databases) printRow(pc.cyan, 'database', rowOf(type));
+    if (needs.redis) printRow(pc.cyan, 'cache', rowOf('redis'));
+    if (databases.some(isSql)) {
+        printRow(pc.cyan, 'tables', commands.migrate ?? pc.yellow('no migration command yet'));
+    }
+}
+
+function showConnections({ needs, env }: FlarenetConfig): void {
+    const services = Object.values(needs).map((need) => need.env);
     const namesOf = (source: 'generated' | 'user', isOptional = false) =>
-        Object.entries(config.env)
+        Object.entries(env)
             .filter(([, { from, optional }]) => from === source && Boolean(optional) === isOptional)
             .map(([name]) => name)
             .join(', ');
 
-    printHeading('Needs');
-    printRow(pc.cyan, 'services', services.join(', ') || 'none');
+    printHeading('Connections');
+    printRow(pc.cyan, 'FlareNet', services.join(', ') || 'none');
     printRow(pc.cyan, 'generated', namesOf('generated') || 'none');
     printRow(pc.cyan, 'from you', namesOf('user') || 'none');
     const optional = namesOf('user', true);
