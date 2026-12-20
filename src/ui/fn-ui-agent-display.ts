@@ -9,7 +9,10 @@ import { countOf, printHeading, printRow, wrap } from './fn-ui-layout.js';
 const MAX_MESSAGE_LINES = 20;
 const MAX_MESSAGE_CHARS = 400;
 const MAX_TARGET_CHARS = 200;
-const TOOL_LABELS: Record<string, string> = { Glob: 'find', Grep: 'search' };
+const TOOL_LABELS = new Map([
+    ['Glob', 'find'],
+    ['Grep', 'search'],
+]);
 const TOOL_TARGETS = ['file_path', 'pattern', 'path'];
 const LABEL_WIDTH = 11;
 const MIGRATION = /(^|\/)migrations?\/.+\.(sql|[cm]?[jt]s)$/;
@@ -42,13 +45,20 @@ export function displayChanges(changes: FileChange[], reverted: string[]): void 
     if (changes.length > MANY_FILES || lines > MANY_LINES) {
         p.log.warn('This is a large change. Read it with git diff before you commit.');
     }
-    const migrations = changes.filter(
-        ({ file, kind }) => kind === 'created' && MIGRATION.test(file),
-    );
-    if (migrations.length > 0) {
-        const files = migrations.map(({ file }) => plainText(file)).join(', ');
-        p.log.warn(`Claude Code wrote the database tables from your code: ${files}.`);
+    const migrationsOf = (isNew: boolean) =>
+        changes
+            .filter(({ file, kind }) => (kind === 'created') === isNew && MIGRATION.test(file))
+            .map(({ file }) => plainText(file))
+            .join(', ');
+    const created = migrationsOf(true);
+    const edited = migrationsOf(false);
+    if (created) {
+        p.log.warn(`Claude Code wrote the database tables from your code: ${created}.`);
         p.log.message('Compare them with your real tables before you push.');
+    }
+    if (edited) {
+        p.log.warn(`Claude Code changed migrations that exist: ${edited}.`);
+        p.log.message('A database that already ran them can refuse the next migration.');
     }
 }
 
@@ -83,7 +93,7 @@ export function displayStep({ type, content, toolName = 'tool', success }: Agent
     if (type === 'message') {
         displayMessage(content);
     } else if (type === 'tool_call') {
-        const label = TOOL_LABELS[toolName] ?? toolName.toLowerCase();
+        const label = TOOL_LABELS.get(toolName) ?? toolName.toLowerCase();
         printRow(pc.cyan, plainText(label), targetOf(content));
     } else if (!success) {
         const [firstLine] = content.split('\n');

@@ -7,7 +7,9 @@ import { checkResult, NOT_APPLICABLE } from '../utils/fn-util-check-result.js';
 import { isUtf16 } from '../utils/fn-util-encoding.js';
 
 const ORM_MODULES = ['typeorm', '@nestjs/typeorm', 'sequelize', 'sequelize-typescript'];
-const MAX_MODELS = 3;
+const MAX_IN_TITLE = 3;
+// Longer lists cost the user a part of their plan and do not help Claude Code.
+const MAX_IN_TEXT = 100;
 const CHANGES_TABLES = /db push|migrat(e|ion)/;
 
 /** Rule 10: a separate command creates the tables. The start command does not. */
@@ -66,7 +68,7 @@ function findPrismaGaps(project: Project): Issue[] {
                 severity: 'critical',
                 title: `The migrations change ${listOf(changedTooEarly)} before the table exists`,
                 file: migrations[0],
-                current: `On a new database, the first migration fails. Models: ${models.join(', ')}`,
+                current: `On a new database, the first migration fails. Models: ${listOf(models, MAX_IN_TEXT)}`,
                 required: 'A first migration that creates the tables',
                 fix:
                     'Add a migration folder that sorts before the first one, such as ' +
@@ -83,7 +85,7 @@ function findPrismaGaps(project: Project): Issue[] {
             severity: 'critical',
             title: `No migration creates the table of ${listOf(missing)}`,
             file: schema,
-            current: `Models without a table: ${missing.join(', ')}`,
+            current: `Models without a table: ${listOf(missing, MAX_IN_TEXT)}`,
             required: 'A migration that creates the table of every model',
             fix:
                 'Add a migration folder after the last one, with the SQL for these tables. ' +
@@ -124,9 +126,9 @@ function findUnreadable({ configs }: Project, migrations: string[]): Issue[] {
     return issues;
 }
 
-function listOf(models: string[]): string {
-    const more = models.length - MAX_MODELS;
-    return models.slice(0, MAX_MODELS).join(', ') + (more > 0 ? ` and ${more} more` : '');
+function listOf(models: string[], max = MAX_IN_TITLE): string {
+    const more = models.length - max;
+    return models.slice(0, max).join(', ') + (more > 0 ? ` and ${more} more` : '');
 }
 
 function findTableSync({ project }: ProjectFacts): Issue[] {
