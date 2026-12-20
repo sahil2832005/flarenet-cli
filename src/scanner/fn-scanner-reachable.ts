@@ -29,17 +29,31 @@ interface Reachable {
     sources: SourceFile[];
     /** Files that only side processes load. Empty when the imports cannot be followed. */
     sideFiles: Set<string>;
+    /** Files that the worker loads and the web server does not. Empty in the same case. */
+    workerFiles: Set<string>;
 }
 
 /** Keeps the files that the app loads, or all when the imports cannot be followed. */
 export function selectReachable(project: Project): Reachable {
-    const everything = { sources: project.sources, sideFiles: new Set<string>() };
+    const everything = {
+        sources: project.sources,
+        sideFiles: new Set<string>(),
+        workerFiles: new Set<string>(),
+    };
     const coreEntries = findEntries(project, ({ role }) => role !== 'other');
     const sideEntries = findEntries(project, ({ role }) => role === 'other');
 
     const core = followImports(project, coreEntries);
     const side = followImports(project, sideEntries);
-    if (!core || !side) return everything;
+    const web = followImports(
+        project,
+        findEntries(project, ({ role }) => role === 'web'),
+    );
+    const worker = followImports(
+        project,
+        findEntries(project, ({ role }) => role === 'worker'),
+    );
+    if (!core || !side || !web || !worker) return everything;
 
     // Without the web server, the entry file was not the right one.
     const servers = project.sources.filter((source) => STARTS_SERVER.test(source.content));
@@ -48,7 +62,8 @@ export function selectReachable(project: Project): Reachable {
     const keep = (source: SourceFile) =>
         core.has(source.path) || side.has(source.path) || DATABASE_CONFIG.test(source.path);
     const sideFiles = new Set([...side].filter((file) => !core.has(file)));
-    return { sources: project.sources.filter(keep), sideFiles };
+    const workerFiles = new Set([...worker].filter((file) => !web.has(file)));
+    return { sources: project.sources.filter(keep), sideFiles, workerFiles };
 }
 
 // Returns null when the imports cannot be followed for certain.

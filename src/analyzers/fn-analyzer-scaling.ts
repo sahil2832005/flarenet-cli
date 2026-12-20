@@ -64,8 +64,11 @@ const CRON_JOB: ScalingIssue = {
     rule: 14,
     title: 'A scheduled job runs in the web server',
     current: 'Every copy of the app runs the job',
-    required: 'A job that runs once, outside the web server',
-    fix: 'Move the job to the worker, or to a separate script.',
+    required: 'One worker process that runs every scheduled job',
+    // FlareNet hosts one worker, but no scripts that run on a schedule.
+    fix:
+        'Keep the schedule in the code, and load it only in the worker. Without a worker, add ' +
+        'one "worker" script to package.json that starts it. Do not write one script per job.',
 };
 const SOCKET_SERVER: ScalingIssue = {
     id: 'socket-without-adapter',
@@ -97,7 +100,7 @@ export function checkScaling({ project }: ProjectFacts): CheckResult {
             ...(hasSessionStore(source) ? [] : report(MEMORY_SESSIONS, isMemorySession(source))),
             ...report(LOCAL_UPLOADS, isLocalUpload(source)),
             ...report(LOCAL_FILES, isLocalFile(source)),
-            ...report(CRON_JOB, isCronJob(source)),
+            ...(project.workerFiles.has(source.path) ? [] : report(CRON_JOB, isCronJob(source))),
             ...(hasAdapter ? [] : report(SOCKET_SERVER, isSocketServer(source))),
             ...report(LARGE_POOL, isLargePool(source)),
         ];

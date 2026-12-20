@@ -72,6 +72,8 @@ export interface Project {
     processes: AppProcess[];
     /** Files that only side processes load, such as a data import script. */
     sideFiles: Set<string>;
+    /** Files that the worker loads and the web server does not. */
+    workerFiles: Set<string>;
     /** Production files that the parser cannot read, such as code with a syntax error. */
     unreadable: UnreadableFile[];
     resolve: (from: string, module: string) => ResolvedImport;

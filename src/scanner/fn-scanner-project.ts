@@ -86,6 +86,7 @@ export async function loadProject(projectPath: string): Promise<Project> {
         sources,
         processes,
         sideFiles: new Set(),
+        workerFiles: new Set(),
         unreadable: [],
         resolve,
     };
