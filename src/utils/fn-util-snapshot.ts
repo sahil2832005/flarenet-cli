@@ -4,6 +4,7 @@ import { glob } from 'glob';
 import path from 'node:path';
 import { runGit } from './fn-util-git.js';
 import { isFileInProject } from './fn-util-safe-file.js';
+import { isSecretFile, isSettingsWithSecret } from './fn-util-secret-files.js';
 
 // Usually the output of a tool, which can change during a run. Files in git are included.
 const OUTPUT_DIRS = ['vendor', 'dist', 'build', 'out', 'coverage'];
@@ -16,19 +17,6 @@ const MAX_KEPT_TOTAL = 64 * 1024 * 1024;
 // Larger files are not read: their size and time stand for the content.
 const MAX_HASHED_FILE = 64 * 1024 * 1024;
 
-const SECRET_FILE = new RegExp(
-    '(^|/)(\\.env(?!\\.(example|sample|template)$)[^/]*|' +
-        '\\.(npmrc|yarnrc\\.yml|netrc|pgpass|pypirc|htpasswd|git-credentials|dev\\.vars)|' +
-        'id_(rsa|dsa|ecdsa|ed25519)|credentials|kubeconfig|local\\.settings\\.json|' +
-        '[^/]*(service[-_]?account|adminsdk|credentials|client_secret)[^/]*\\.json|' +
-        'secrets\\.(json|ya?ml|toml)|' +
-        '[^/]+\\.(pem|key|p8|p12|pfx|ppk|jks|keystore|tfvars(\\.json)?|tfstate))$',
-    'i',
-);
-// Denied also when the project has no such file yet.
-const SECRET_NAMES = ['.env', '.npmrc', '*.pem', '*.key', '*.p12', '*.pfx'];
-// Windows starts no program with a command line above 32,767 characters.
-const MAX_NAMES_CHARS = 10_000;
 // Files that no fix needs. Some make an editor, git or CI run code. Only the CLI writes
 // flarenet.json.
 const PROTECTED = new RegExp(
@@ -54,6 +42,8 @@ interface SnapshotFile {
     hash: string;
     /** Null when the file is too large to keep a copy of. */
     content: Buffer | null;
+    /** True when it holds secrets. It is then never copied, and no fix may change it. */
+    isSecret: boolean;
 }
 
 /** The files of a project at one moment, to find and put back the changes after it. */
@@ -72,25 +62,9 @@ export interface FileChange extends LineCount {
 }
 
 /** Returns true for a file that a fix must never change, such as .env or a lockfile. */
-export function isProtected(file: string): boolean {
-    return PROTECTED.test(file) || isSecretFile(file);
-}
-
-/** Returns true for a file that holds secret values, such as .env but not .env.example. */
-export function isSecretFile(file: string): boolean {
-    return SECRET_FILE.test(file);
-}
-
-/** Lists the names of files that hold secret values, with those in the project. */
-export async function listSecretNames(projectPath: string): Promise<string[]> {
-    const ignore = ['**/node_modules/**', '**/.git/**'];
-    const options = { cwd: projectPath, dot: true, nodir: true, posix: true, ignore };
-    const found = (await glob('**/*', options)).filter(isSecretFile);
-    const names = [...new Set([...SECRET_NAMES, ...found.map((file) => path.basename(file))])];
-    if (names.join('').length > MAX_NAMES_CHARS) {
-        throw new Error(`The project has too many files with secrets (${found.length}).`);
-    }
-    return names;
+export function isProtected(file: string, snapshot?: Snapshot): boolean {
+    const isSecret = snapshot?.files.get(file)?.isSecret ?? false;
+    return PROTECTED.test(file) || isSecretFile(file) || isSecret;
 }
 
 /** Keeps the hash of every file, and a copy of each that is small enough. */
@@ -105,12 +79,14 @@ export async function takeSnapshot(projectPath: string): Promise<Snapshot> {
         const fits = stats.size <= MAX_KEPT_FILE && kept + stats.size <= MAX_KEPT_TOTAL;
         const keep = (fits || isProtected(file)) && stats.size <= MAX_HASHED_FILE;
         if (!keep) {
-            files.set(file, { hash: await hashWithStats(fullPath, stats), content: null });
+            const hash = await hashWithStats(fullPath, stats);
+            files.set(file, { hash, content: null, isSecret: isSecretFile(file) });
             continue;
         }
         const content = await fs.readFile(fullPath);
         kept += stats.size;
-        files.set(file, { hash: hashOf(content), content });
+        const isSecret = isSecretFile(file) || isSettingsWithSecret(file, content.toString());
+        files.set(file, { hash: hashOf(content), content, isSecret });
     }
     return { projectPath, takenAt: new Date().toISOString(), files };
 }

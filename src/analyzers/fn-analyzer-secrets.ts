@@ -4,27 +4,24 @@ import type { CheckResult, EnvRead, Issue, ProjectFacts } from '../types/fn-type
 import type { Node } from '../utils/fn-util-ast.js';
 import { lineOf, nameOf, stringValue } from '../utils/fn-util-ast.js';
 import { checkResult } from '../utils/fn-util-check-result.js';
+import { isSecretFile, isSettingsWithSecret } from '../utils/fn-util-secret-files.js';
+import {
+    findSecretFormat,
+    hasUrlPassword,
+    isSecretName,
+    looksRandom,
+} from '../utils/fn-util-secrets.js';
 
-// Formats that only real credentials have.
-const SECRET_FORMATS = [
-    { name: 'AWS access key', re: /\bAKIA[0-9A-Z]{16}\b/ },
-    { name: 'GitHub token', re: /\b(gh[pousr]_[a-zA-Z0-9]{36,}|github_pat_\w{60,})\b/ },
-    { name: 'Stripe key', re: /\b[sr]k_(live|test)_[a-zA-Z0-9]{24,}\b/ },
-    { name: 'Anthropic API key', re: /\bsk-ant-[a-zA-Z0-9-]{20,}\b/ },
-    { name: 'OpenAI API key', re: /\bsk-(proj-)?[a-zA-Z0-9]{32,}\b/ },
-    { name: 'private key', re: /-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----/ },
-];
 const LOCKFILE = /(^|\/)(package-lock\.json|npm-shrinkwrap\.json|pnpm-lock\.yaml)$/;
 const TEMPLATE_FILE = /\.(example|sample|template|dist)$/;
-
-const SECRET_NAME =
-    /(secret|password|passwd|private_?key|encryption_?key|api_?key|access_?key|auth_?token)$/i;
-// Validation rules such as "min:8".
-const VALIDATION_RULE = /^[a-z]+:\d/;
-const PLACEHOLDER = /^(your|xxx|placeholder|example|change|todo|replace|insert|test|<|\{|\$)/i;
-const URL_WITH_PASSWORD = /^[\w+]+:\/\/[^/\s:@]+:([^/\s@]+)@([^/\s:?]+)/;
-// A host without a dot is a local or Docker Compose name.
-const LOCAL_HOST = /^([\w-]+|127\.0\.0\.1|0\.0\.0\.0)$/;
+const ENV_FILE = /(^|\/)\.env[^/]*$/;
+// Claude Code cannot read such a file, so the user moves the value.
+const HIDDEN_ISSUE = {
+    required: 'A value from process.env, and no secret in the repository',
+    fix:
+        'Delete the value from the file by hand, and read it from an environment variable. ' +
+        'Replace the exposed secret with a new one. The CLI does not send this file to Claude Code.',
+};
 
 /** Rule 5: the code contains no secrets. */
 export function checkSecrets({ project, envReads }: ProjectFacts): CheckResult {
@@ -43,7 +40,7 @@ function findSecretsInCode(source: SourceFile): Issue[] {
         if (format) issues.push(secretIssue(format, source.path, lineOf(node)));
 
         const { name, value } = assignedString(node);
-        if (SECRET_NAME.test(name) && looksRandom(value)) {
+        if (isSecretName(name) && looksRandom(value)) {
             issues.push(secretIssue(`value of "${name}"`, source.path, lineOf(node)));
         }
     }
@@ -53,19 +50,21 @@ function findSecretsInCode(source: SourceFile): Issue[] {
 function findSecretsInConfigs(configs: Map<string, string>): Issue[] {
     return [...configs].flatMap(([file, content]) => {
         if (LOCKFILE.test(file) || TEMPLATE_FILE.test(file)) return [];
+        const isHidden =
+            !ENV_FILE.test(file) && (isSecretFile(file) || isSettingsWithSecret(file, content));
         return content.split('\n').flatMap((line, index) => {
-            const format = SECRET_FORMATS.find(({ re }) => re.test(line));
-            return format ? [secretIssue(format.name, file, index + 1)] : [];
+            const format = findSecretFormat(line);
+            if (!format) return [];
+            const issue = secretIssue(format, file, index + 1);
+            if (!isHidden) return [issue];
+            const title = `Secret in a settings file: ${format}`;
+            return [{ ...issue, ...HIDDEN_ISSUE, id: `secret-file-${file}-${index + 1}`, title }];
         });
     });
 }
 
 function findFormat(value: string): string | null {
-    const [, password, host] = URL_WITH_PASSWORD.exec(value) ?? [];
-    if (password && !LOCAL_HOST.test(host) && !PLACEHOLDER.test(password)) {
-        return 'password in a URL';
-    }
-    return SECRET_FORMATS.find(({ re }) => re.test(value))?.name ?? null;
+    return hasUrlPassword(value) ? 'password in a URL' : findSecretFormat(value);
 }
 
 function assignedString(node: Node): { name: string; value: string } {
@@ -84,19 +83,8 @@ function assignedString(node: Node): { name: string; value: string } {
     }
 }
 
-// Words, paths and header names are not secrets. A digit is the best sign of a real one.
-function looksRandom(value: string): boolean {
-    return (
-        value.length >= 6 &&
-        /\d/.test(value) &&
-        !/[\s/]/.test(value) &&
-        !VALIDATION_RULE.test(value) &&
-        !PLACEHOLDER.test(value)
-    );
-}
-
 function isSecretFallback(read: EnvRead): boolean {
-    const isSecret = SECRET_NAME.test(read.name) || isGeneratedSecret(read.name);
+    const isSecret = isSecretName(read.name) || isGeneratedSecret(read.name);
     return isSecret && Boolean(read.fallback);
 }
 

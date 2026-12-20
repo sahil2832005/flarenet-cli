@@ -53,8 +53,9 @@ interface Session {
     baseline?: Snapshot;
 }
 
-// Claude Code cannot delete, install or see a null character, so the user handles these issues.
-const USER_ISSUES = /^(several-lockfiles|missing-lockfile|migration-null-)/;
+// Claude Code cannot delete, install, see a null character or read a file with secrets, so the
+// user handles these issues.
+const USER_ISSUES = /^(several-lockfiles|missing-lockfile|migration-null-|secret-file-)/;
 // Claude Code keeps the encoding of a file, so the CLI converts it.
 const ENCODING_ISSUE = 'migration-encoding';
 

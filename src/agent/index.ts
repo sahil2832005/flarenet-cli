@@ -50,7 +50,7 @@ export async function runAgent(result: ScanResult, before: Snapshot): Promise<Ag
     }
     // Puts protected files back, such as .env and flarenet.json, even when the run fails.
     const found = await findChanges(before);
-    const reverted = found.filter(({ file }) => isProtected(file)).map(({ file }) => file);
+    const reverted = found.filter(({ file }) => isProtected(file, before)).map(({ file }) => file);
     await restoreFiles(before, reverted);
     if (failure) throw failure;
 
@@ -60,7 +60,7 @@ export async function runAgent(result: ScanResult, before: Snapshot): Promise<Ag
     const scripts = textsIn(packageAfter.scripts);
     const scriptsBefore = new Map(textsIn(packageBefore.scripts));
     return {
-        changes: found.filter(({ file }) => !isProtected(file)),
+        changes: found.filter(({ file }) => !isProtected(file, before)),
         reverted,
         dependenciesChanged: dependenciesOf(packageAfter) !== dependenciesOf(packageBefore),
         newPackages: newPackagesOf(packageBefore, packageAfter),

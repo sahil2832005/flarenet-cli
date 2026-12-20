@@ -5,7 +5,8 @@ import path from 'node:path';
 import semver from 'semver';
 import type { AgentStep, StepHandler } from '../types/fn-type-agent.js';
 import { findProgram, PROGRAM_ENV } from '../utils/fn-util-program.js';
-import { HIDDEN_DIRS, listSecretNames } from '../utils/fn-util-snapshot.js';
+import { listSecretPatterns } from '../utils/fn-util-secret-files.js';
+import { HIDDEN_DIRS } from '../utils/fn-util-snapshot.js';
 import { plainText } from '../utils/fn-util-text.js';
 
 const REVIEW_TIMEOUT_MS = 300_000;
@@ -114,7 +115,7 @@ export function isPersonalPlan({ plan = '', apiKeySource }: ClaudeCodeStatus): b
 export function dataNoticeOf(status: ClaudeCodeStatus): string {
     const { plan, apiKeySource } = status;
     const receiver = plan || apiKeySource ? 'Anthropic' : 'Anthropic or your cloud provider';
-    const notice = `It sends the code that it reads to ${receiver}. It cannot read .env and key files.`;
+    const notice = `It sends the code that it reads to ${receiver}. It cannot read .env files, key files or settings with a password.`;
     if (!isPersonalPlan(status)) return notice;
     return `${notice}\nAnthropic can train models with it, when you allow that in your settings:\n${PRIVACY_SETTINGS}`;
 }
@@ -205,7 +206,7 @@ async function stopProcess(run: { pid?: number; kill: () => boolean }): Promise<
 // inside it. dontAsk refuses every tool that is not allowed here.
 async function optionsFor(access: Access, projectPath: string): Promise<string[]> {
     const tools = access === 'read' ? READ_TOOLS : EDIT_TOOLS;
-    const hidden = (await listSecretNames(projectPath)).map(asPattern);
+    const secrets = await listSecretPatterns(projectPath);
     return [
         '-p',
         '--restricted',
@@ -214,7 +215,7 @@ async function optionsFor(access: Access, projectPath: string): Promise<string[]
         '--allowedTools',
         ...tools,
         '--disallowedTools',
-        ...hidden.map((name) => `Read(**/${name})`),
+        ...secrets.map((pattern) => `Read(${pattern})`),
         // Covers Write too.
         ...HIDDEN_DIRS.map((dir) => `Edit(${dir})`),
         '--strict-mcp-config',
@@ -222,11 +223,6 @@ async function optionsFor(access: Access, projectPath: string): Promise<string[]
         'dontAsk',
         '--no-session-persistence',
     ];
-}
-
-// Other characters can have a meaning in a rule, such as the brackets in ".env (copy)".
-function asPattern(name: string): string {
-    return name.replace(/[^\w.*-]/g, '?');
 }
 
 function requireClaudeCode(): string {
