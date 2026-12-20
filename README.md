@@ -140,7 +140,7 @@ Rules
 | `syntax` | The file has a syntax error |
 | `blocked` | FlareNet does not support this part yet |
 
-The exit code is 1 when the project has critical issues, syntax errors, or unsupported parts.
+The exit code is 1 when the project has critical issues, syntax errors, or unsupported parts. A scan stops with an error after 2 minutes. Most projects take a few seconds.
 
 ### normalize
 
@@ -167,14 +167,14 @@ Files with secrets and files larger than 1 MB have no copy, except lockfiles. Th
 
 | Claude Code | Limit |
 |---|---|
-| Can read | Project files, except files that usually hold secrets, such as `.env`, `.npmrc`, and `*.pem` |
+| Can read | Project files, except `.env` files, key files, and settings files with a password, key, or token in them |
 | Can edit | Source code, `package.json`, and other settings that the app needs |
 | Cannot edit | `flarenet.json`, lockfiles, files with secrets, and CI, Git hook, and editor settings |
 | Cannot do | Run commands, install packages, start the app, or leave the project folder |
 
 - The CLI puts back every file that Claude Code must not change.
 - After new dependencies, the CLI tells you to run the install. Check the new package names first.
-- Claude Code sends the code that it reads to Anthropic, or to the cloud provider that you set up. Remove secrets from files such as `docker-compose.yml` before a run.
+- Claude Code sends the code that it reads to Anthropic, or to the cloud provider that you set up. It can read secrets that are written in the source code. Remove them before a run.
 - Anthropic can train models with code from a personal plan when your [privacy settings](https://claude.ai/settings/data-privacy-controls) allow it. Check them before you use company code.
 - Usage counts on your own Claude account. When `ANTHROPIC_API_KEY` is set, Claude Code uses that key, and Anthropic bills it per use.
 - A personal plan is for your own use. In CI, use an Anthropic API key.
