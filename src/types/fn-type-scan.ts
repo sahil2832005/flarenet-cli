@@ -3,8 +3,8 @@ import type { Project, UnreadableFile } from './fn-type-project.js';
 export type PackageManager = 'npm' | 'yarn' | 'pnpm';
 export type ServiceType = 'postgres' | 'mysql' | 'mongodb' | 'redis';
 
-/** "critical" blocks hosting. "scaling" limits the app to one copy. */
-export type IssueSeverity = 'critical' | 'scaling';
+/** "critical" blocks hosting. "note" matters only with more than one copy of the app. */
+export type IssueSeverity = 'critical' | 'note';
 
 export interface Issue {
     id: string;

@@ -10,7 +10,7 @@ import {
 } from '../agent/fn-agent-claude-code.js';
 import { reviewAnswers } from '../agent/fn-agent-review.js';
 import { runAgent, type AgentRun } from '../agent/index.js';
-import type { Answers, Issue, ScanResult } from '../types/fn-type-scan.js';
+import type { Answers, ScanResult } from '../types/fn-type-scan.js';
 import {
     displayChanges,
     displayEnvUpdate,
@@ -87,7 +87,7 @@ async function runNormalize(projectPath: string, options: NormalizeOptions): Pro
         first = await scanOrExit(session.projectPath);
     }
 
-    let result = await fixWithAgent(session, first, first.issues);
+    let result = await fixWithAgent(session, first);
     for (let round = 0; result && result.questions.length > 0; round++) {
         if (round === MAX_QUESTION_ROUNDS) break;
         result = await answerQuestions(session, result);
@@ -113,31 +113,23 @@ async function runNormalize(projectPath: string, options: NormalizeOptions): Pro
 }
 
 // Returns null when the run stops.
-async function fixWithAgent(
-    session: Session,
-    result: ScanResult,
-    issues: Issue[],
-): Promise<ScanResult | null> {
+async function fixWithAgent(session: Session, result: ScanResult): Promise<ScanResult | null> {
     // Answers can block the project, such as no to connecting your own Kafka.
     const blocker = findFixBlocker(result);
     if (blocker) {
         stop(blocker, pc.red);
         return null;
     }
-    const missingLockfile = issues.find(({ id }) => id === 'missing-lockfile');
+    const missingLockfile = result.issues.find(({ id }) => id === 'missing-lockfile');
     if (missingLockfile) p.log.warn(`No lockfile. ${missingLockfile.fix}`);
-    issues = issues.filter(({ id }) => !LOCKFILE_ISSUES.has(id));
+    // The app runs with the code of a note, so Claude Code does not change it.
+    const issues = result.issues.filter(
+        ({ id, severity }) => severity === 'critical' && !LOCKFILE_ISSUES.has(id),
+    );
     if (issues.length === 0) return result;
 
-    // Scaling issues do not stop hosting, so the run goes on without Claude Code.
-    const onlyScaling = issues.every(({ severity }) => severity === 'scaling');
     if (!(await isClaudeCodeReady(session))) {
-        const missing = missingClaudeCode(session);
-        if (onlyScaling) {
-            p.log.info(`${missing}, so the scaling issues stay. The app runs as a single copy.`);
-            return result;
-        }
-        stop(`${missing}. Claude Code fixes the issues. Run flarenet connect.`);
+        stop(`${missingClaudeCode(session)}. Claude Code fixes the issues. Run flarenet connect.`);
         return null;
     }
     if (!(await confirmEdits(session))) return null;
@@ -182,9 +174,7 @@ async function answerQuestions(session: Session, result: ScanResult): Promise<Sc
 
     const answered = await scanOrExit(session.projectPath, session.answers);
     showResults(answered);
-    // Only critical issues, because the agent already tried the scaling ones.
-    const critical = answered.issues.filter(({ severity }) => severity === 'critical');
-    return fixWithAgent(session, answered, critical);
+    return fixWithAgent(session, answered);
 }
 
 async function keepOneLockfile(session: Session): Promise<boolean> {

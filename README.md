@@ -128,7 +128,7 @@ Rules
 | Label | Meaning |
 |---|---|
 | `critical` | FlareNet does not host the app until this is fixed |
-| `scaling` | The app runs, but only as a single copy |
+| `note` | The app works on FlareNet, but not with more than one copy of it |
 | `question` | The code does not give a clear answer, so you decide |
 | `syntax` | The file has a syntax error |
 | `blocked` | FlareNet does not support this part yet |
@@ -189,12 +189,16 @@ FlareNet is a separate product. Anthropic did not build it and does not endorse 
 | 8 | A build command creates the files that start needs, and Node can run them | Critical |
 | 9 | Each service connection comes from one URL variable | Critical |
 | 10 | A migrate command creates the database tables | Critical |
-| 11 | A worker command runs background jobs | Critical |
-| 12 | Sessions are not stored in memory | Scaling |
-| 13 | Uploads and other saved files are not stored on local disk | Scaling |
-| 14 | Scheduled jobs do not run in the web server | Scaling |
-| 15 | Socket.IO uses a shared adapter | Scaling |
-| 16 | The database connection pool has a limit | Scaling |
+| 11 | Background jobs run outside the web server | Note |
+| 12 | Sessions are not stored in memory | Note |
+| 13 | Uploads and other saved files are not stored on local disk | Note |
+| 14 | Scheduled jobs do not run in the web server | Note |
+| 15 | Socket.IO uses a shared adapter | Note |
+| 16 | The database connection pool has a limit | Note |
+
+Rules 11 to 16 matter only with more than one copy of the app. FlareNet runs one copy, so `normalize` does not change this code.
+
+FlareNet supports PostgreSQL and Redis. It does not support other databases or a separate worker process yet, and the CLI stops before it changes a file.
 
 ## Troubleshooting
 

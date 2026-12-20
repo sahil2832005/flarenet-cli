@@ -114,9 +114,7 @@ function applyProcess(scan: AnsweredScan, name: string, answer: string): boolean
     if (!process) return false;
 
     if (answer === 'scheduled job') scan.blocked.push(`Scheduled jobs (${name})`);
-    if (answer !== 'worker') return true;
-    if (scan.facts.commands.worker) scan.blocked.push(`A second worker (${name})`);
-    else scan.facts.commands.worker = process.command;
+    if (answer === 'worker') scan.facts.commands.worker ??= process.command;
     return true;
 }
 

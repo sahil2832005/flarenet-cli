@@ -18,12 +18,9 @@ This project is hosted on FlareNet. Keep these rules when you change the code:
 - Settings come from environment variables. The app starts without a \`.env\` file.
 - No secrets in the code, including default values for secrets.
 - On \`SIGTERM\`, the app finishes open requests and exits.
-- Services use these variables: PostgreSQL \`DATABASE_URL\`, MySQL \`DATABASE_URL\`
-  (\`MYSQL_URL\` next to PostgreSQL), MongoDB \`MONGODB_URL\`, Redis \`REDIS_URL\`.
+- The database is PostgreSQL, from \`DATABASE_URL\`. Redis comes from \`REDIS_URL\`.
 - A \`migrate\` script creates the tables. \`start\` does not change them.
-- Background jobs run in a \`worker\` script, not in the web server.
-- To run more than one copy: no sessions in memory, no uploads on local disk, no scheduled
-  jobs in the web server, a shared Socket.IO adapter, and a limit on the database pool.
+- Background and scheduled jobs run in the web server. There is no separate worker process.
 
 Do not edit \`flarenet.json\` by hand. After a change, run \`flarenet scan\` to check the
 project and \`flarenet normalize\` to update the file.
