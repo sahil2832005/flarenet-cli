@@ -1,7 +1,7 @@
 import * as p from '@clack/prompts';
 import { Command } from 'commander';
 import path from 'node:path';
-import { scanProject } from '../scanner/index.js';
+import { scanWithLimit } from '../scanner/fn-scanner-limit.js';
 import type { Answers, ScanResult } from '../types/fn-type-scan.js';
 import { showBanner } from '../ui/fn-ui-banner.js';
 import { showNextCommand, showResults } from '../ui/fn-ui-results.js';
@@ -26,7 +26,7 @@ export async function scanOrExit(projectPath: string, answers?: Answers): Promis
     const progress = isInteractive() ? p.spinner() : null;
     progress?.start('Scanning the project');
     try {
-        const result = await scanProject(projectPath, answers);
+        const result = await scanWithLimit(projectPath, answers);
         progress?.stop('Project scanned');
         return result;
     } catch (error) {

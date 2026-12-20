@@ -40,14 +40,20 @@ export function detectEnv(
     const serviceNames = new Set(services.map(({ env }) => env));
     const isHandled = (name: string) => isPlatformName(name) || serviceNames.has(name);
 
+    const readsByName = new Map<string, EnvRead[]>();
+    for (const read of envReads) {
+        const known = readsByName.get(read.name);
+        if (known) known.push(read);
+        else readsByName.set(read.name, [read]);
+    }
     const env: EnvConfig = {};
-    for (const name of [...new Set(envReads.map((read) => read.name))].sort()) {
-        if (!isHandled(name)) env[name] = describe(name, envReads);
+    for (const name of [...readsByName.keys()].sort()) {
+        if (!isHandled(name)) env[name] = describe(name, readsByName.get(name) ?? []);
     }
 
     const questions: Question[] = [];
     const unread = findTemplateNames(project).filter(
-        (name) => !isHandled(name) && !envReads.some((read) => read.name === name),
+        (name) => !isHandled(name) && !readsByName.has(name),
     );
     if (unread.length > 0) {
         questions.push({
@@ -78,9 +84,8 @@ export function isGeneratedSecret(name: string): boolean {
     return GENERATED_SECRETS.some((pattern) => pattern.test(name));
 }
 
-function describe(name: string, envReads: EnvRead[]): EnvConfig[string] {
+function describe(name: string, all: EnvRead[]): EnvConfig[string] {
     if (isGeneratedSecret(name)) return { from: 'generated' };
-    const all = envReads.filter((read) => read.name === name);
     const declared = all.filter((read) => read.declared);
     const reads = declared.length > 0 ? declared : all;
     return reads.every((read) => read.optional)

@@ -1,9 +1,18 @@
 import { entryFileExists, runsBuildOutput } from '../detectors/fn-detector-commands.js';
+import { usesFastifyCli } from '../detectors/fn-detector-support.js';
 import type { CheckResult, Issue, ProjectFacts } from '../types/fn-type-scan.js';
 import { importsModule } from '../utils/fn-util-ast.js';
 import { checkResult } from '../utils/fn-util-check-result.js';
 
 const TYPESCRIPT_LOADERS = ['ts-node', 'tsx', '@swc-node/register', 'esbuild-register'];
+
+const NODE_FIX =
+    'Make the start script run node directly, such as "node dist/index.js". ' +
+    'Compile TypeScript in the build script first.';
+const FASTIFY_FIX =
+    'Add server.js, which creates the Fastify app with the options of the "fastify start" command, ' +
+    "registers the app file as a plugin, and listens on process.env.PORT and host '0.0.0.0'. " +
+    'Change the start script to "node server.js".';
 
 /** Rule 2: the start command runs plain node on a file that exists. */
 export function checkStart(facts: ProjectFacts): CheckResult {
@@ -21,9 +30,7 @@ export function checkStart(facts: ProjectFacts): CheckResult {
                     file: 'package.json',
                     current: script ? `"start": "${script}"` : 'No "start" script',
                     required: '"start": "node <file>"',
-                    fix:
-                        'Make the start script run node directly, such as "node dist/index.js". ' +
-                        'Compile TypeScript in the build script first.',
+                    fix: usesFastifyCli(project.pkg) ? FASTIFY_FIX : NODE_FIX,
                 },
             ],
             '',

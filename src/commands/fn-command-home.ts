@@ -5,6 +5,7 @@ import { printRow } from '../ui/fn-ui-layout.js';
 import { FLARENET_FILE } from '../utils/fn-util-flarenet-file.js';
 import { isFileInProject } from '../utils/fn-util-safe-file.js';
 import { isInteractive, pc, terminalWidth } from '../utils/fn-util-terminal.js';
+import { plainText } from '../utils/fn-util-text.js';
 import { CLI_VERSION } from '../utils/fn-util-version.js';
 
 const NAME_WIDTH = 12;
@@ -43,7 +44,7 @@ export async function runHome(program: Command): Promise<void> {
 function showProject(folder: string): void {
     const isProject = isFileInProject(folder, 'package.json');
     const hasConfig = isFileInProject(folder, FLARENET_FILE);
-    printRow(pc.cyan, 'folder', folder);
+    printRow(pc.cyan, 'folder', plainText(folder));
     if (!isProject) printRow(pc.cyan, 'status', pc.yellow('No package.json in this folder'));
     else if (hasConfig) printRow(pc.cyan, 'status', pc.green(`${FLARENET_FILE} is in place`));
     else printRow(pc.cyan, 'status', `${FLARENET_FILE} is not written yet`);

@@ -8,11 +8,12 @@ import {
     stringValue,
 } from '../utils/fn-util-ast.js';
 import type { Node } from '../utils/fn-util-ast.js';
-import { AUTOLOADERS } from '../utils/fn-util-project.js';
+import { AUTOLOADERS, hasDependency } from '../utils/fn-util-project.js';
 
 // Read by database tools, so the app does not have to import them.
 const DATABASE_CONFIG =
     /(^|\/)((drizzle|prisma)\.config|knexfile|ormconfig|data-?source|typeorm\.config)\.[mc]?[jt]s$/i;
+const SEQUELIZE_CONFIG = /(^|\/)(config|db|database)\/(config|database)\.[mc]?js$/;
 const MAIN_FILES = [
     'src/main',
     'src/server',
@@ -45,8 +46,11 @@ export function selectReachable(project: Project): Reachable {
     const servers = project.sources.filter((source) => STARTS_SERVER.test(source.content));
     if (servers.length > 0 && !servers.some(({ path }) => core.has(path))) return everything;
 
-    const keep = (source: SourceFile) =>
-        core.has(source.path) || side.has(source.path) || DATABASE_CONFIG.test(source.path);
+    const isToolConfig = (file: string) =>
+        DATABASE_CONFIG.test(file) ||
+        (hasDependency(project, 'sequelize-cli') && SEQUELIZE_CONFIG.test(file));
+    const keep = ({ path: file }: SourceFile) =>
+        core.has(file) || side.has(file) || isToolConfig(file);
     const sideFiles = new Set([...side].filter((file) => !core.has(file)));
     return { sources: project.sources.filter(keep), sideFiles };
 }

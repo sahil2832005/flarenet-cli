@@ -8,6 +8,7 @@ import {
     localNames,
     nameOf,
     propertiesOf,
+    valuesOf,
 } from '../utils/fn-util-ast.js';
 import { findImporter } from '../utils/fn-util-project.js';
 
@@ -151,10 +152,7 @@ function pathText(source: SourceFile, target: Node): string {
         const names = new Set(nodes.flatMap(identifiersIn).filter((name) => !seen.has(name)));
         if (names.size === 0) break;
         names.forEach((name) => seen.add(name));
-        nodes = source.nodes.flatMap((item) => {
-            if (item.type !== 'VariableDeclarator' || item.id.type !== 'Identifier') return [];
-            return item.init && names.has(item.id.name) ? [item.init] : [];
-        });
+        nodes = [...names].flatMap((name) => valuesOf(source, name));
         nodes.forEach((node) => found.add(node));
     }
     return [...found].map(({ start, end }) => source.content.slice(start ?? 0, end ?? 0)).join(' ');

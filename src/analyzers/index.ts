@@ -2,6 +2,7 @@ import type { Analyzer, CheckResult, ProjectFacts } from '../types/fn-type-scan.
 import { checkBuild } from './fn-analyzer-build.js';
 import { checkConnections } from './fn-analyzer-connections.js';
 import { checkDotenv } from './fn-analyzer-dotenv.js';
+import { checkEncryption } from './fn-analyzer-encryption.js';
 import { checkHealth } from './fn-analyzer-health.js';
 import { checkListen } from './fn-analyzer-listen.js';
 import { checkLockfile } from './fn-analyzer-lockfile.js';
@@ -24,6 +25,7 @@ const ANALYZERS: Analyzer[] = [
     checkBuild,
     checkOutput,
     checkConnections,
+    checkEncryption,
     checkMigrations,
     checkWorker,
     checkScaling,

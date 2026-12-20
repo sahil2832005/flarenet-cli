@@ -1,5 +1,5 @@
 import fs from 'node:fs';
-import { scanProject } from '../scanner/index.js';
+import { scanWithLimit } from '../scanner/fn-scanner-limit.js';
 import { showBanner } from '../ui/fn-ui-banner.js';
 import { showResults } from '../ui/fn-ui-results.js';
 import { pc } from '../utils/fn-util-terminal.js';
@@ -17,7 +17,7 @@ export async function watchProject(projectPath: string): Promise<void> {
         if (running) return;
         running = true;
         try {
-            const result = await scanProject(projectPath);
+            const result = await scanWithLimit(projectPath);
             process.stdout.write(CLEAR_TERMINAL);
             showBanner('scan');
             showResults(result);

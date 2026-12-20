@@ -3,13 +3,8 @@ import fs from 'fs-extra';
 import os from 'node:os';
 import path from 'node:path';
 import { leavesProject } from './fn-util-safe-file.js';
-import {
-    findChanges,
-    hashFile,
-    isSecretFile,
-    type FileChange,
-    type Snapshot,
-} from './fn-util-snapshot.js';
+import { isSecretFile } from './fn-util-secret-files.js';
+import { findChanges, hashFile, type FileChange, type Snapshot } from './fn-util-snapshot.js';
 
 const RECORD_FILE = 'undo.json';
 const COPIES_DIR = 'files';
@@ -50,8 +45,8 @@ export async function startUndo(snapshot: Snapshot, home = os.homedir()): Promis
     await fs.ensureDir(dir, { mode: 0o700 });
 
     const hashes = Object.fromEntries([...snapshot.files].map(([file, { hash }]) => [file, hash]));
-    for (const [file, { content }] of snapshot.files) {
-        if (content && !isSecretFile(file)) await fs.outputFile(copyOf(dir, file), content);
+    for (const [file, { content, isSecret }] of snapshot.files) {
+        if (content && !isSecret) await fs.outputFile(copyOf(dir, file), content);
     }
     const record: StartedRecord = { projectPath, savedAt: takenAt, interrupted: true, hashes };
     await fs.outputJson(path.join(dir, RECORD_FILE), record);
@@ -63,8 +58,9 @@ export async function saveUndo(snapshot: Snapshot, home = os.homedir()): Promise
     const dir = recordDir(projectPath, home);
     // An earlier step of the run can have removed a copy that is needed now.
     for (const { file } of await findChanges(snapshot)) {
-        const content = snapshot.files.get(file)?.content;
-        if (content && !isSecretFile(file)) await fs.outputFile(copyOf(dir, file), content);
+        const before = snapshot.files.get(file);
+        if (!before?.content || before.isSecret) continue;
+        await fs.outputFile(copyOf(dir, file), before.content);
     }
     const files = await listUndoFiles(snapshot, dir, false);
     if (files.length === 0) {
@@ -97,7 +93,12 @@ export async function readUndo(
     const snapshot: Snapshot = {
         projectPath: record.projectPath,
         takenAt: record.savedAt,
-        files: new Map(entries.map(([file, hash]) => [file, { hash, content: null }])),
+        files: new Map(
+            entries.map(([file, hash]) => [
+                file,
+                { hash, content: null, isSecret: isSecretFile(file) },
+            ]),
+        ),
     };
     const files = await listUndoFiles(snapshot, dir, true);
     if (files.length > 0) return { ...started, files };
@@ -144,7 +145,8 @@ async function listUndoFiles(
     for (const { file, kind, hash } of await findChanges(snapshot)) {
         // The CLI puts these back after Claude Code, so a change here comes from the user. A run
         // that was killed could not do that, so undo then names the file.
-        if (isSecretFile(file) && !interrupted) continue;
+        const isSecret = snapshot.files.get(file)?.isSecret ?? isSecretFile(file);
+        if (isSecret && !interrupted) continue;
         const kept = kind === 'created' || (await fs.pathExists(copyOf(dir, file)));
         files.push({ file, kind, after: hash, kept });
     }

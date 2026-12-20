@@ -8,6 +8,9 @@ const INDENT = '  ';
 const LABEL_WIDTH = 11;
 const MAX_DIVIDER = 72;
 const LINE = String.fromCodePoint(0x2500);
+const PLAIN_PATH = /^[\p{L}\p{N}\p{M}_./\\:~][\p{L}\p{N}\p{M}_./\\:~-]*$/u;
+// No shell gives these a meaning between double quotes.
+const QUOTED_PATH = /^[\p{L}\p{N}\p{M}_./\\:~][\p{L}\p{N}\p{M}_./\\:~ &;|<>()[\]{}'+=,@#^-]*$/u;
 
 /** Prints the title of a section, with an empty line above it. */
 export function printHeading(title: string): void {
@@ -44,9 +47,14 @@ export function countOf(count: number, noun: string): string {
     return `${count} ${noun}${count === 1 ? '' : 's'}`;
 }
 
-/** Returns a command for a project, with its path when it is not the current folder. */
+/**
+ * Returns a command for a project, with its path when it is not the current folder. The user
+ * copies it, so a path that a shell could run as code is left out.
+ */
 export function commandFor(name: string, projectPath: string): string {
     const relative = path.relative(process.cwd(), projectPath);
     if (!relative) return `flarenet ${name}`;
-    return `flarenet ${name} ${relative.includes(' ') ? `"${relative}"` : relative}`;
+    if (PLAIN_PATH.test(relative)) return `flarenet ${name} ${relative}`;
+    if (QUOTED_PATH.test(relative)) return `flarenet ${name} "${relative}"`;
+    return `flarenet ${name} (run it inside the project folder)`;
 }

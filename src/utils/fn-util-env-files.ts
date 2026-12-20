@@ -1,5 +1,5 @@
 import type { ScanResult } from '../types/fn-type-scan.js';
-import { isSecretFile, type Snapshot } from './fn-util-snapshot.js';
+import type { Snapshot } from './fn-util-snapshot.js';
 
 const CI_FILE = /^\.github\//;
 
@@ -26,8 +26,8 @@ export function findEnvUpdate(
         (name) => after.variables.includes(name) && !before.variables.includes(name),
     );
 
-    const outdated = [...files].flatMap(([file, { content }]) => {
-        if (!isSecretFile(file) && !CI_FILE.test(file)) return [];
+    const outdated = [...files].flatMap(([file, { content, isSecret }]) => {
+        if (!isSecret && !CI_FILE.test(file)) return [];
         const text = content?.toString('utf-8') ?? '';
         const isMissing = file === '.env' && added.some((name) => !hasName(text, name));
         return isMissing || removed.some((name) => hasName(text, name)) ? [file] : [];

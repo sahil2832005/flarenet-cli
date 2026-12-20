@@ -77,6 +77,14 @@ export function isKnownDriver(name: string): boolean {
     return Object.values(DRIVERS).some((drivers) => drivers.includes(name));
 }
 
+/** The name of each service in messages. */
+export const SERVICE_NAMES: Record<ServiceType, string> = {
+    postgres: 'PostgreSQL',
+    mysql: 'MySQL',
+    mongodb: 'MongoDB',
+    redis: 'Redis',
+};
+
 /** The variable that FlareNet sets for each service it creates. */
 const STANDARD_URL_NAMES: Record<ServiceType, string> = {
     postgres: 'DATABASE_URL',
@@ -84,6 +92,11 @@ const STANDARD_URL_NAMES: Record<ServiceType, string> = {
     mongodb: 'MONGODB_URL',
     redis: 'REDIS_URL',
 };
+
+/** Returns true for a database that keeps its data in tables. */
+export function isSql(type: ServiceType): boolean {
+    return type === 'postgres' || type === 'mysql';
+}
 
 /** Returns the standard variable of a service. MySQL next to PostgreSQL gets its own. */
 export function standardUrlName(type: ServiceType, services: Service[]): string {
@@ -94,15 +107,16 @@ export function standardUrlName(type: ServiceType, services: Service[]): string 
 /** Drivers that only work with the cloud service of one vendor. */
 export const VENDOR_DRIVERS = ['@neondatabase/serverless', '@vercel/postgres', '@upstash/redis'];
 
-const DIALECTS: Record<string, ServiceType> = {
-    postgres: 'postgres',
-    postgresql: 'postgres',
-    pg: 'postgres',
-    mysql: 'mysql',
-    mysql2: 'mysql',
-    mariadb: 'mysql',
-    mongodb: 'mongodb',
-};
+// A Map, because a name from the project can be one that every object has.
+const DIALECTS = new Map<string, ServiceType>([
+    ['postgres', 'postgres'],
+    ['postgresql', 'postgres'],
+    ['pg', 'postgres'],
+    ['mysql', 'mysql'],
+    ['mysql2', 'mysql'],
+    ['mariadb', 'mysql'],
+    ['mongodb', 'mongodb'],
+]);
 
 const DIALECT_PROPERTIES: Array<{ module: string; property: string }> = [
     { module: 'typeorm', property: 'type' },
@@ -246,7 +260,7 @@ function findPrismaDatabase(
         if (!file.endsWith('.prisma')) continue;
         const datasource = findPrismaDatasource(content);
         const provider = /provider\s*=\s*"(\w+)"/.exec(datasource)?.[1];
-        const type = DIALECTS[provider ?? ''];
+        const type = DIALECTS.get(provider ?? '');
         if (!type) continue;
 
         const env = /\burl\s*=\s*env\("(\w+)"\)/.exec(datasource)?.[1] ?? null;
@@ -256,9 +270,10 @@ function findPrismaDatabase(
 }
 
 function findDialects(project: Project): Array<{ type: ServiceType; file: string }> {
-    return findDialectValues(project)
-        .map(({ name, file }) => ({ type: DIALECTS[name], file }))
-        .filter(({ type }) => type);
+    return findDialectValues(project).flatMap(({ name, file }) => {
+        const type = DIALECTS.get(name);
+        return type ? [{ type, file }] : [];
+    });
 }
 
 /** Lists the database names in the ORM settings, such as "postgres" or "sqlite". */
@@ -309,6 +324,15 @@ export function findUrlNames(type: ServiceType, envReads: EnvRead[]): string[] {
     const names = envReads.map(({ name }) => name).filter((name) => URL_NAMES[type].test(name));
     const common = names.filter((name) => COMMON_URL_NAME.test(name));
     return [...new Set(common.length > 0 ? common : names)];
+}
+
+/** Returns true for a file that can hold the connection settings of a service. */
+export function canConnect(source: SourceFile, type: ServiceType): boolean {
+    const modules = isSql(type) ? [...DRIVERS[type], ...SQL_LIBRARIES] : DRIVERS[type];
+    return (
+        modules.some((module) => importsModule(source, module)) ||
+        (isSql(type) && DIALECT_FILES.test(source.path))
+    );
 }
 
 // A project that supports several databases does not say which one the user runs.

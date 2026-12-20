@@ -18,16 +18,16 @@ const DRIVER_NAMES: Record<ServiceType, RegExp> = {
 const DRIVER_HELPERS =
     /^@types\/|mock|memory-server|testcontainers|hstore|format|connection-string|paginate|autopopulate|validator|sequence|slug|lean|delete|aggregate|-store$|-session$/i;
 
-const URL_SCHEMES: Record<string, ServiceType> = {
-    postgres: 'postgres',
-    postgresql: 'postgres',
-    mysql: 'mysql',
-    mariadb: 'mysql',
-    mongodb: 'mongodb',
-    'mongodb+srv': 'mongodb',
-    redis: 'redis',
-    rediss: 'redis',
-};
+const URL_SCHEMES = new Map<string, ServiceType>([
+    ['postgres', 'postgres'],
+    ['postgresql', 'postgres'],
+    ['mysql', 'mysql'],
+    ['mariadb', 'mysql'],
+    ['mongodb', 'mongodb'],
+    ['mongodb+srv', 'mongodb'],
+    ['redis', 'redis'],
+    ['rediss', 'redis'],
+]);
 
 const COMPOSE_FILE = /(^|\/)(docker-)?compose[^/]*\.ya?ml$/;
 const COMPOSE_IMAGE = /^[ \t]*image:[ \t]*["']?([\w./:-]+)/gm;
@@ -97,7 +97,7 @@ function findTemplateUrls(project: Project, envReads: EnvRead[], services: Servi
     const used = new Set(services.map(({ env }) => env));
     return findTemplateValues(project).flatMap(({ name, value, file }): Hint[] => {
         const scheme = /^([\w+]+):\/\//.exec(value)?.[1]?.toLowerCase() ?? '';
-        const type = URL_SCHEMES[scheme];
+        const type = URL_SCHEMES.get(scheme);
         if (!type || !read.has(name) || used.has(name)) return [];
         return [{ type, reason: `${file} sets ${name} to a ${type} URL`, file }];
     });

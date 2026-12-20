@@ -106,8 +106,13 @@ Project
   name       my-api
   framework  Express
 
-Needs
-  services   postgres (DATABASE_URL), redis (REDIS_URL)
+Your app needs
+  database   PostgreSQL found in prisma/schema.prisma
+  cache      Redis found in src/cache.js
+  tables     npx prisma migrate deploy
+
+Connections
+  FlareNet   DATABASE_URL, REDIS_URL
   generated  JWT_SECRET
   from you   STRIPE_SECRET_KEY
   optional   LOG_LEVEL
@@ -125,6 +130,8 @@ Rules
              Fixes the issues with Claude Code, then writes flarenet.json.
 ```
 
+`Connections` shows who sets each variable: `FlareNet` creates the service and sets its URL, `generated` is a random secret, and you enter the values of `from you`.
+
 | Label | Meaning |
 |---|---|
 | `critical` | FlareNet does not host the app until this is fixed |
@@ -133,12 +140,12 @@ Rules
 | `syntax` | The file has a syntax error |
 | `blocked` | FlareNet does not support this part yet |
 
-The exit code is 1 when the project has critical issues, syntax errors, or unsupported parts.
+The exit code is 1 when the project has critical issues, syntax errors, or unsupported parts. A scan stops with an error after 2 minutes. Most projects take a few seconds.
 
 ### normalize
 
 1. Scans the project. Syntax errors or an unsupported part stop the run before any change.
-2. Asks which package manager to keep when the project has several lockfiles.
+2. Asks which package manager to keep when the project has several lockfiles. Offers to save a Prisma migration as UTF-8 when Prisma cannot read it.
 3. Claude Code fixes the issues, after you agree. The CLI lists the changed files and scans again.
 4. Asks the open questions, such as which database the app uses.
 5. Claude Code checks your answers against the code. You decide when it disagrees.
@@ -160,14 +167,14 @@ Files with secrets and files larger than 1 MB have no copy, except lockfiles. Th
 
 | Claude Code | Limit |
 |---|---|
-| Can read | Project files, except files that usually hold secrets, such as `.env`, `.npmrc`, and `*.pem` |
+| Can read | Project files, except `.env` files, key files, and settings files with a password, key, or token in them |
 | Can edit | Source code, `package.json`, and other settings that the app needs |
 | Cannot edit | `flarenet.json`, lockfiles, files with secrets, and CI, Git hook, and editor settings |
 | Cannot do | Run commands, install packages, start the app, or leave the project folder |
 
 - The CLI puts back every file that Claude Code must not change.
 - After new dependencies, the CLI tells you to run the install. Check the new package names first.
-- Claude Code sends the code that it reads to Anthropic, or to the cloud provider that you set up. Remove secrets from files such as `docker-compose.yml` before a run.
+- Claude Code sends the code that it reads to Anthropic, or to the cloud provider that you set up. It can read secrets that are written in the source code. Remove them before a run.
 - Anthropic can train models with code from a personal plan when your [privacy settings](https://claude.ai/settings/data-privacy-controls) allow it. Check them before you use company code.
 - Usage counts on your own Claude account. When `ANTHROPIC_API_KEY` is set, Claude Code uses that key, and Anthropic bills it per use.
 - A personal plan is for your own use. In CI, use an Anthropic API key.
@@ -187,8 +194,8 @@ FlareNet is a separate product. Anthropic did not build it and does not endorse 
 | 6 | The app starts without a `.env` file | Critical |
 | 7 | The app handles `SIGTERM` | Critical |
 | 8 | A build command creates the files that start needs, and Node can run them | Critical |
-| 9 | Each service connection comes from one URL variable | Critical |
-| 10 | A migrate command creates the database tables | Critical |
+| 9 | Each service connection comes from its standard URL variable | Critical |
+| 10 | Migrations create every database table | Critical |
 | 11 | Background jobs run outside the web server | Note |
 | 12 | Sessions are not stored in memory | Note |
 | 13 | Uploads and other saved files are not stored on local disk | Note |
@@ -198,7 +205,20 @@ FlareNet is a separate product. Anthropic did not build it and does not endorse 
 
 Rules 11 to 16 matter only with more than one copy of the app. FlareNet runs one copy, so `normalize` does not change this code.
 
-FlareNet supports PostgreSQL and Redis. It does not support other databases or a separate worker process yet, and the CLI stops before it changes a file.
+### Services
+
+FlareNet creates these services and sets their URL. The code reads exactly these names.
+
+| Service | Variable |
+|---|---|
+| PostgreSQL | `DATABASE_URL` |
+| MongoDB | `MONGODB_URL` |
+| Redis | `REDIS_URL` |
+
+- A project has one database, PostgreSQL or MongoDB. Redis can be next to it.
+- `normalize` changes other names, separate host and password settings, and fixed `ssl` or `tls` options in the code.
+- Products such as Stripe, or Firebase and Supabase for login and push messages, stay your own. You enter their keys.
+- Not supported yet: MySQL, SQLite, MongoDB Atlas search, Firebase or Supabase as the database, and a separate worker process. The CLI stops before it changes a file.
 
 ## Troubleshooting
 

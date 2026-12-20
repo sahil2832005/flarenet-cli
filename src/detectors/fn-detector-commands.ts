@@ -9,10 +9,18 @@ import {
 } from '../utils/fn-util-command.js';
 import { findImporter, hasDependency, hasFile } from '../utils/fn-util-project.js';
 import { findPackageManagers } from './fn-detector-runtime.js';
+import { isSql } from './fn-detector-services.js';
 
 const BUILD_SCRIPTS = ['build', 'build:prod', 'build:ts', 'compile'];
 const START_SCRIPTS = ['start', 'start:prod', 'start:production', 'serve:prod', 'prod'];
-const WORKER_SCRIPTS = ['worker:prod', 'start:worker:prod', 'worker', 'start:worker', 'workers'];
+const WORKER_SCRIPTS = [
+    'worker:prod',
+    'start:worker:prod',
+    'worker',
+    'worker:start',
+    'start:worker',
+    'workers',
+];
 const MIGRATE_SCRIPTS = [
     'migrate:prod',
     'migrate:deploy',
@@ -33,13 +41,18 @@ const MIGRATE_SCRIPTS = [
 // These create new migrations or change tables without one.
 const DEV_MIGRATION =
     /migrate dev|db push|schema:sync|migration:(generate|create)|drizzle-kit push/;
+// Covers scripts with another name, such as "db:run": "typeorm migration:run".
+const APPLIES_MIGRATIONS =
+    /\b(migration:run|prisma migrate deploy|drizzle-kit migrate|migrate:latest|sequelize(-cli)? db:migrate|node-pg-migrate up|knex migrate)\b/;
+// Other names would need quotes, or could add a second command.
+const PLAIN_NAME = /^[\w@./:][\w@./:-]*$/;
 const BUILD_OUTPUT = /^(dist|build|out|lib|\.output)\//;
 
 /** Finds the commands that build, start and migrate the app, and that run its worker. */
 export function detectCommands(project: Project, services: Service[]): Commands {
     const start = findNodeScript(project, START_SCRIPTS);
     const worker = findNodeScript(project, WORKER_SCRIPTS) ?? findProcfileNode(project, 'worker');
-    const usesSql = services.some(({ type }) => type === 'postgres' || type === 'mysql');
+    const usesSql = services.some(({ type }) => isSql(type));
     const commands: Commands = {
         build: findBuild(project, start),
         start: start && formatStep(start),
@@ -129,7 +142,14 @@ function findMigrate(project: Project): string | undefined {
     const script = MIGRATE_SCRIPTS.find(
         (name) => scripts[name] && !DEV_MIGRATION.test(scripts[name]),
     );
-    if (script) return `${manager} run ${script}`;
+    const other = Object.keys(scripts).find(
+        (name) =>
+            PLAIN_NAME.test(name) &&
+            !/test|^(pre|post|start|dev)/.test(name) &&
+            APPLIES_MIGRATIONS.test(scripts[name]) &&
+            !DEV_MIGRATION.test(scripts[name]),
+    );
+    if (script ?? other) return `${manager} run ${script ?? other}`;
 
     const hasDrizzleMigrations = hasSqlMigrations || hasFile(project, /\/meta\/_journal\.json$/);
     if (hasDependency(project, 'drizzle-kit') && hasDrizzleMigrations) {
@@ -146,7 +166,7 @@ function findMigrate(project: Project): string | undefined {
 }
 
 // Prisma finds the schema by itself in its default folders or through package.json.
-function prismaMigrate(project: Project): string {
+function prismaMigrate(project: Project): string | undefined {
     const defaults = ['schema.prisma', 'prisma/schema.prisma'];
     const schema = project.files.find((file) => file.endsWith('schema.prisma'));
     const isKnown =
@@ -155,5 +175,6 @@ function prismaMigrate(project: Project): string {
         Boolean(project.pkg.prisma?.schema) ||
         hasFile(project, /^prisma\.config\.[mc]?[jt]s$/);
 
-    return `npx prisma migrate deploy${isKnown ? '' : ` --schema ${schema}`}`;
+    if (isKnown) return 'npx prisma migrate deploy';
+    return PLAIN_NAME.test(schema) ? `npx prisma migrate deploy --schema ${schema}` : undefined;
 }

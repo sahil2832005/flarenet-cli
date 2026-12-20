@@ -35,16 +35,22 @@ export interface ParseError {
 
 /** Lists a node and every node below it, parents first. */
 export function* descendants(root: Node, parents?: Map<Node, Node>): Generator<Node> {
-    yield root;
-    for (const key of Object.keys(root)) {
-        if (key === 'loc' || key.endsWith('Comments') || key === 'tokens') continue;
-        const value = root[key as keyof Node] as unknown;
-        for (const child of Array.isArray(value) ? value : [value]) {
-            if (!isNode(child)) continue;
-            parents?.set(child, root);
-            yield* descendants(child, parents);
-        }
+    // A list instead of recursion, because code can be nested thousands of levels deep.
+    const waiting = [root];
+    for (let node = waiting.pop(); node; node = waiting.pop()) {
+        yield node;
+        const children = childrenOf(node);
+        for (const child of children) parents?.set(child, node);
+        for (const child of children.reverse()) waiting.push(child);
     }
+}
+
+function childrenOf(node: Node): Node[] {
+    return Object.keys(node).flatMap((key) => {
+        if (key === 'loc' || key.endsWith('Comments') || key === 'tokens') return [];
+        const value = node[key as keyof Node] as unknown;
+        return (Array.isArray(value) ? value : [value]).filter(isNode);
+    });
 }
 
 /** Lists the parents of a node, nearest first. */
@@ -77,6 +83,25 @@ export function nameOf(node: Node | null | undefined): string {
         default:
             return '';
     }
+}
+
+const valuesByName = new WeakMap<Node[], Map<string, Node[]>>();
+
+/** Returns the values that a file gives to a variable at its declaration. */
+export function valuesOf({ nodes }: Pick<SourceFile, 'nodes'>, name: string): Node[] {
+    let values = valuesByName.get(nodes);
+    if (!values) {
+        values = new Map();
+        for (const node of nodes) {
+            if (node.type !== 'VariableDeclarator' || node.id.type !== 'Identifier') continue;
+            if (!node.init) continue;
+            const known = values.get(node.id.name);
+            if (known) known.push(node.init);
+            else values.set(node.id.name, [node.init]);
+        }
+        valuesByName.set(nodes, values);
+    }
+    return values.get(name) ?? [];
 }
 
 /** Removes TypeScript casts and Object.freeze() from around a value. */
