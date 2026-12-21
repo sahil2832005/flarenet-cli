@@ -13,6 +13,7 @@ import { runAgent, type AgentRun } from '../agent/index.js';
 import type { Answers, Issue, ScanResult } from '../types/fn-type-scan.js';
 import {
     displayChanges,
+    displayEditRisks,
     displayEnvUpdate,
     displayInstallRisks,
 } from '../ui/fn-ui-agent-display.js';
@@ -40,6 +41,7 @@ import { scanOrExit } from './fn-command-scan.js';
 
 interface NormalizeOptions {
     yes?: boolean;
+    allowRiskyEdits?: boolean;
 }
 
 interface Session {
@@ -72,6 +74,7 @@ export const normalizeCommand = new Command('normalize')
     .description('Fix a project with Claude Code, then write flarenet.json')
     .argument('[path]', 'Path to your project', '.')
     .option('-y, --yes', `Let Claude Code edit files and write ${FLARENET_FILE} without asking`)
+    .option('--allow-risky-edits', 'Continue without a terminal even when the fix adds risky code')
     .action(runNormalize);
 
 async function runNormalize(projectPath: string, options: NormalizeOptions): Promise<void> {
@@ -153,12 +156,23 @@ async function fixWithAgent(session: Session, result: ScanResult): Promise<ScanR
     await saveUndo(session.baseline);
     if (run.changes.length > 0) {
         const undo = commandFor('undo', session.projectPath);
-        p.log.info(`Put back every file of this run with: ${undo}`);
+        p.log.info(`Read the changes with git diff before you run or commit. Put them back with: ${undo}`);
     }
     displayInstallRisks(run);
+    displayEditRisks(run.risks);
     if (run.dependenciesChanged) {
         session.install = `${result.config.runtime.packageManager} install`;
         p.log.warn(`package.json changed. Run ${session.install} and commit the lockfile.`);
+    }
+    // Without a terminal the user cannot see and judge the warning, so the run stops here.
+    if (run.risks.length > 0 && !isInteractive() && !session.options.allowRiskyEdits) {
+        stop(
+            `${FLARENET_FILE} was not written. The fix added code that could be unsafe (see above). ` +
+                `Read it with git diff, then re-run with --allow-risky-edits to keep it, or ` +
+                `${commandFor('undo', session.projectPath)} to put it back.`,
+            pc.red,
+        );
+        return null;
     }
 
     // The file must describe the code after the fixes, not before them.

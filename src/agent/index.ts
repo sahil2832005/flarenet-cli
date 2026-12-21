@@ -12,6 +12,7 @@ import {
     type Snapshot,
 } from '../utils/fn-util-snapshot.js';
 import { isObject } from '../utils/fn-util-json.js';
+import { findRiskyAdditions, type RiskFinding } from '../utils/fn-util-edit-risk.js';
 import { editWithClaudeCode } from './fn-agent-claude-code.js';
 import { buildSystemPrompt } from './fn-agent-system-prompt.js';
 
@@ -36,6 +37,8 @@ export interface AgentRun {
     newPackages: string[];
     /** New or changed scripts that the package manager runs by itself on an install. */
     installScripts: string[];
+    /** Risky code that the run added to source files, such as a network call. */
+    risks: RiskFinding[];
 }
 
 /** Lets Claude Code fix the issues of a project, from the snapshot taken just before. */
@@ -59,8 +62,9 @@ export async function runAgent(result: ScanResult, before: Snapshot): Promise<Ag
     const packageAfter = readPackage(await readIfExists(packageFile));
     const scripts = textsIn(packageAfter.scripts);
     const scriptsBefore = new Map(textsIn(packageBefore.scripts));
+    const changes = found.filter(({ file }) => !isProtected(file, before));
     return {
-        changes: found.filter(({ file }) => !isProtected(file, before)),
+        changes,
         reverted,
         dependenciesChanged: dependenciesOf(packageAfter) !== dependenciesOf(packageBefore),
         newPackages: newPackagesOf(packageBefore, packageAfter),
@@ -68,6 +72,7 @@ export async function runAgent(result: ScanResult, before: Snapshot): Promise<Ag
             .filter(([name, script]) => scriptsBefore.get(name) !== script)
             .map(([name]) => name)
             .filter((name) => INSTALL_SCRIPTS.test(name)),
+        risks: await findRiskyAdditions(before, changes),
     };
 }
 
