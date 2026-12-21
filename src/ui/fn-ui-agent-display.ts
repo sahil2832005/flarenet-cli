@@ -1,5 +1,6 @@
 import * as p from '@clack/prompts';
 import type { AgentStep } from '../types/fn-type-agent.js';
+import { riskLabel, type RiskFinding } from '../utils/fn-util-edit-risk.js';
 import type { EnvUpdate } from '../utils/fn-util-env-files.js';
 import type { FileChange } from '../utils/fn-util-snapshot.js';
 import { pc, terminalWidth } from '../utils/fn-util-terminal.js';
@@ -59,6 +60,16 @@ export function displayChanges(changes: FileChange[], reverted: string[]): void 
     if (edited) {
         p.log.warn(`Claude Code changed migrations that exist: ${edited}.`);
         p.log.message('A database that already ran them can refuse the next migration.');
+    }
+}
+
+/** Warns about risky code that the run added, such as a network call or a program run. */
+export function displayEditRisks(risks: RiskFinding[]): void {
+    if (risks.length === 0) return;
+    p.log.warn('The fix added code that could be unsafe. Read it before you run or deploy the app:');
+    for (const { file, line, kind, snippet } of risks) {
+        console.log(`  ${pc.red('! ' + riskLabel(kind))}  ${plainText(`${file}:${line}`)}`);
+        if (snippet) console.log(`    ${pc.dim(plainText(snippet))}`);
     }
 }
 
