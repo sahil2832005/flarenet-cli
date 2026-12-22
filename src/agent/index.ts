@@ -13,6 +13,11 @@ import {
 } from '../utils/fn-util-snapshot.js';
 import { isObject } from '../utils/fn-util-json.js';
 import { findRiskyAdditions, type RiskFinding } from '../utils/fn-util-edit-risk.js';
+import {
+    restoreGitControl,
+    snapshotGitControl,
+    type GitGuardFinding,
+} from '../utils/fn-util-git-guard.js';
 import { editWithClaudeCode } from './fn-agent-claude-code.js';
 import { buildSystemPrompt } from './fn-agent-system-prompt.js';
 
@@ -39,11 +44,17 @@ export interface AgentRun {
     installScripts: string[];
     /** Risky code that the run added to source files, such as a network call. */
     risks: RiskFinding[];
+    /** Git control files that the run changed, such as a hook, which the CLI put back. */
+    gitReverts: GitGuardFinding[];
 }
 
 /** Lets Claude Code fix the issues of a project, from the snapshot taken just before. */
 export async function runAgent(result: ScanResult, before: Snapshot): Promise<AgentRun> {
     displayWork(`fixing ${countOf(result.issues.length, 'issue')}`);
+
+    // The snapshot and the diff skip .git, so a write there (such as a pre-commit hook that
+    // runs on the next commit) would go unseen. Keep the control files to put them back.
+    const gitBefore = await snapshotGitControl(before.projectPath);
 
     let failure: unknown = null;
     try {
@@ -55,6 +66,7 @@ export async function runAgent(result: ScanResult, before: Snapshot): Promise<Ag
     const found = await findChanges(before);
     const reverted = found.filter(({ file }) => isProtected(file, before)).map(({ file }) => file);
     await restoreFiles(before, reverted);
+    const gitReverts = await restoreGitControl(gitBefore);
     if (failure) throw failure;
 
     const packageFile = path.join(before.projectPath, 'package.json');
@@ -73,6 +85,7 @@ export async function runAgent(result: ScanResult, before: Snapshot): Promise<Ag
             .map(([name]) => name)
             .filter((name) => INSTALL_SCRIPTS.test(name)),
         risks: await findRiskyAdditions(before, changes),
+        gitReverts,
     };
 }
 

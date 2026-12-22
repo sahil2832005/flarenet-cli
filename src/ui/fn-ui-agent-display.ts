@@ -1,6 +1,7 @@
 import * as p from '@clack/prompts';
 import type { AgentStep } from '../types/fn-type-agent.js';
 import { riskLabel, type RiskFinding } from '../utils/fn-util-edit-risk.js';
+import type { GitGuardFinding } from '../utils/fn-util-git-guard.js';
 import type { EnvUpdate } from '../utils/fn-util-env-files.js';
 import type { FileChange } from '../utils/fn-util-snapshot.js';
 import { pc, terminalWidth } from '../utils/fn-util-terminal.js';
@@ -70,6 +71,15 @@ export function displayEditRisks(risks: RiskFinding[]): void {
     for (const { file, line, kind, snippet } of risks) {
         console.log(`  ${pc.red('! ' + riskLabel(kind))}  ${plainText(`${file}:${line}`)}`);
         if (snippet) console.log(`    ${pc.dim(plainText(snippet))}`);
+    }
+}
+
+/** Warns when the run changed git control files, such as a hook, which the CLI put back. */
+export function displayGitGuard(reverts: GitGuardFinding[]): void {
+    if (reverts.length === 0) return;
+    p.log.warn('The fix changed git control files. The CLI put them back:');
+    for (const { file, change } of reverts) {
+        console.log(`  ${pc.red('put back'.padEnd(LABEL_WIDTH))}${plainText(file)}  ${pc.dim(change)}`);
     }
 }
 
