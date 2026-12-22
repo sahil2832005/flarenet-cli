@@ -15,6 +15,7 @@ import {
     displayChanges,
     displayEditRisks,
     displayEnvUpdate,
+    displayGitGuard,
     displayInstallRisks,
 } from '../ui/fn-ui-agent-display.js';
 import { showBanner } from '../ui/fn-ui-banner.js';
@@ -159,6 +160,7 @@ async function fixWithAgent(session: Session, result: ScanResult): Promise<ScanR
         p.log.info(`Read the changes with git diff before you run or commit. Put them back with: ${undo}`);
     }
     displayInstallRisks(run);
+    displayGitGuard(run.gitReverts);
     displayEditRisks(run.risks);
     if (run.dependenciesChanged) {
         session.install = `${result.config.runtime.packageManager} install`;
