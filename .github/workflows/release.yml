@@ -1,0 +1,57 @@
+# Publishes flarenet-cli to npm when a GitHub Release is published.
+# Uses npm OIDC "trusted publishing": no long-lived npm token is stored anywhere.
+# Dormant until a Release is created (see the beta cut step). The npm-side
+# trusted-publisher must be configured on npmjs.com before the first automated run.
+name: Release
+
+on:
+  release:
+    types: [published]
+
+# Least privilege at the top; the publish job widens only what it needs.
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Publish to npm
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # mint the short-lived OIDC identity for trusted publishing + provenance
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '22'
+          registry-url: 'https://registry.npmjs.org'
+          cache: 'npm'
+
+      - name: Upgrade npm (trusted publishing needs npm >= 11.5)
+        run: npm install -g npm@latest
+
+      - name: Install dependencies
+        # No package needs an install script, and worms spread through them.
+        run: npm ci --ignore-scripts
+
+      - name: Lint the lockfile
+        run: npm run lint:lockfile
+
+      - name: Build
+        run: npm run build
+
+      - name: Audit what will be published
+        run: npm pack --dry-run
+
+      - name: Publish (beta tag, with provenance)
+        run: npm publish --tag beta --provenance
