@@ -10,10 +10,14 @@
         "devops"
     ],
     "homepage": "https://github.com/sahil2832005/flarenet-cli",
+    "bugs": {
+        "url": "https://github.com/sahil2832005/flarenet-cli/issues"
+    },
     "repository": {
         "type": "git",
-        "url": "https://github.com/sahil2832005/flarenet-cli.git"
+        "url": "git+https://github.com/sahil2832005/flarenet-cli.git"
     },
+    "author": "FlareNet",
     "license": "Apache-2.0",
     "engines": {
         "node": ">=22.0.0"
