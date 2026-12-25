@@ -2,7 +2,29 @@
 
 Command line tool that prepares a Node.js backend for FlareNet. It checks the code against the FlareNet standard, lets the Claude Code on your machine fix the issues, and writes `flarenet.json`, the file that FlareNet deploys from.
 
+> **Beta.** This is pre-release software under active development. Commands, rules, and the shape of `flarenet.json` may change between versions. Run it only on projects you can review and revert: every `normalize` run shows a `git diff` first and can be undone with `flarenet undo`. Hosting on FlareNet is not live yet; this beta prepares your code and writes `flarenet.json`. Please report problems at <https://github.com/sahil2832005/flarenet-cli/issues>.
+
 This document is the operating guide for the CLI. Changes to the CLI itself follow the [Engineering standards](#engineering-standards).
+
+## Status and limitations
+
+What works now:
+
+- `scan` checks a Node.js backend against the FlareNet standard.
+- `normalize` fixes the issues with your Claude Code and writes `flarenet.json`.
+- `undo` takes back the last run.
+
+Not built yet:
+
+- Hosting. FlareNet does not deploy the app from `flarenet.json` yet; this beta only prepares the code.
+
+Not supported in this beta (the CLI stops before it changes a file):
+
+- Databases other than one PostgreSQL or one MongoDB, with Redis beside it.
+- MySQL, SQLite, MongoDB Atlas search, and Firebase or Supabase used as the main database.
+- A separate worker process, and apps that need more than one running copy (rules 11 to 16 are noted, not fixed).
+
+The target is a single small monolith backend (the Starter shape). Larger setups come in later releases.
 
 ## Runtime
 
@@ -22,7 +44,7 @@ This document is the operating guide for the CLI. Changes to the CLI itself foll
 
 ## Setup
 
-The package is not on npm yet. Install it from source:
+An npm beta (`flarenet-cli@beta`) is being published. Until then, install it from source:
 
 ```bash
 git clone https://github.com/sahil2832005/flarenet-cli.git
@@ -175,6 +197,7 @@ Files with secrets and files larger than 1 MB have no copy, except lockfiles. Th
 - The CLI puts back every file that Claude Code must not change.
 - After new dependencies, the CLI tells you to run the install. Check the new package names first.
 - Claude Code sends the code that it reads to Anthropic, or to the cloud provider that you set up. It can read secrets that are written in the source code. Remove them before a run.
+- The CLI hides secret files from Claude Code by their name and content, but this is a best-effort check, not a guarantee. Treat it as a safety net, not a substitute for keeping secrets out of the code and in `.env` files.
 - Anthropic can train models with code from a personal plan when your [privacy settings](https://claude.ai/settings/data-privacy-controls) allow it. Check them before you use company code.
 - Usage counts on your own Claude account. When `ANTHROPIC_API_KEY` is set, Claude Code uses that key, and Anthropic bills it per use.
 - A personal plan is for your own use. In CI, use an Anthropic API key.
