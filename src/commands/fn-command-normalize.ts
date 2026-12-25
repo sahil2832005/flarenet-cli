@@ -157,7 +157,9 @@ async function fixWithAgent(session: Session, result: ScanResult): Promise<ScanR
     await saveUndo(session.baseline);
     if (run.changes.length > 0) {
         const undo = commandFor('undo', session.projectPath);
-        p.log.info(`Read the changes with git diff before you run or commit. Put them back with: ${undo}`);
+        p.log.info(
+            `Read the changes with git diff before you run or commit. Put them back with: ${undo}`,
+        );
     }
     displayInstallRisks(run);
     displayGitGuard(run.gitReverts);

@@ -3,3 +3,6 @@ dist/
 *.log
 .env
 .DS_Store
+
+# FlareNet-generated artifact written into target repos during normalize
+CLAUDE.md

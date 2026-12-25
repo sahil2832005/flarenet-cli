@@ -67,7 +67,9 @@ export function displayChanges(changes: FileChange[], reverted: string[]): void 
 /** Warns about risky code that the run added, such as a network call or a program run. */
 export function displayEditRisks(risks: RiskFinding[]): void {
     if (risks.length === 0) return;
-    p.log.warn('The fix added code that could be unsafe. Read it before you run or deploy the app:');
+    p.log.warn(
+        'The fix added code that could be unsafe. Read it before you run or deploy the app:',
+    );
     for (const { file, line, kind, snippet } of risks) {
         console.log(`  ${pc.red('! ' + riskLabel(kind))}  ${plainText(`${file}:${line}`)}`);
         if (snippet) console.log(`    ${pc.dim(plainText(snippet))}`);
@@ -79,7 +81,9 @@ export function displayGitGuard(reverts: GitGuardFinding[]): void {
     if (reverts.length === 0) return;
     p.log.warn('The fix changed git control files. The CLI put them back:');
     for (const { file, change } of reverts) {
-        console.log(`  ${pc.red('put back'.padEnd(LABEL_WIDTH))}${plainText(file)}  ${pc.dim(change)}`);
+        console.log(
+            `  ${pc.red('put back'.padEnd(LABEL_WIDTH))}${plainText(file)}  ${pc.dim(change)}`,
+        );
     }
 }
 

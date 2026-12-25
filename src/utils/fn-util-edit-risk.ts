@@ -38,15 +38,50 @@ const MAX_SNIPPET = 160;
 const EXEC_MODULES = new Set(['child_process', 'node:child_process']);
 const EVAL_MODULES = new Set(['vm', 'node:vm']);
 const NETWORK_MODULES = new Set([
-    'http', 'https', 'http2', 'net', 'tls', 'dgram', 'dns',
-    'node:http', 'node:https', 'node:http2', 'node:net', 'node:tls', 'node:dgram', 'node:dns',
-    'axios', 'got', 'undici', 'node-fetch', 'cross-fetch', 'ws', 'request', 'superagent', 'needle',
+    'http',
+    'https',
+    'http2',
+    'net',
+    'tls',
+    'dgram',
+    'dns',
+    'node:http',
+    'node:https',
+    'node:http2',
+    'node:net',
+    'node:tls',
+    'node:dgram',
+    'node:dns',
+    'axios',
+    'got',
+    'undici',
+    'node-fetch',
+    'cross-fetch',
+    'ws',
+    'request',
+    'superagent',
+    'needle',
 ]);
 // Method names (last segment of a call) that are worth a look in new code.
-const EXEC_CALLS = new Set(['exec', 'execSync', 'execFile', 'execFileSync', 'spawn', 'spawnSync', 'fork']);
+const EXEC_CALLS = new Set([
+    'exec',
+    'execSync',
+    'execFile',
+    'execFileSync',
+    'spawn',
+    'spawnSync',
+    'fork',
+]);
 const FS_WRITE_CALLS = new Set([
-    'writeFile', 'writeFileSync', 'appendFile', 'appendFileSync',
-    'createWriteStream', 'outputFile', 'outputFileSync', 'writeJson', 'writeJsonSync',
+    'writeFile',
+    'writeFileSync',
+    'appendFile',
+    'appendFileSync',
+    'createWriteStream',
+    'outputFile',
+    'outputFileSync',
+    'writeJson',
+    'writeJsonSync',
 ]);
 
 const lastSegment = (name: string): string => name.slice(name.lastIndexOf('.') + 1);
@@ -175,9 +210,18 @@ function isEncodedBlob(value: string): boolean {
 const TEXT_PATTERNS: Array<{ re: RegExp; kind: RiskKind }> = [
     { re: /child_process|\b(exec|execSync|execFile|spawn|spawnSync)\s*\(/, kind: 'exec' },
     { re: /\beval\s*\(|new\s+Function\s*\(/, kind: 'eval' },
-    { re: /\bfetch\s*\(|require\(\s*['"](?:https?|net|dgram|tls|dns)['"]|axios|node-fetch|\bWebSocket\b/, kind: 'network' },
-    { re: /\b(writeFileSync|writeFile|appendFileSync|appendFile|createWriteStream)\s*\(/, kind: 'fs-write' },
-    { re: /JSON\.stringify\s*\(\s*process\.env|Object\.(keys|entries|values)\s*\(\s*process\.env/, kind: 'env-dump' },
+    {
+        re: /\bfetch\s*\(|require\(\s*['"](?:https?|net|dgram|tls|dns)['"]|axios|node-fetch|\bWebSocket\b/,
+        kind: 'network',
+    },
+    {
+        re: /\b(writeFileSync|writeFile|appendFileSync|appendFile|createWriteStream)\s*\(/,
+        kind: 'fs-write',
+    },
+    {
+        re: /JSON\.stringify\s*\(\s*process\.env|Object\.(keys|entries|values)\s*\(\s*process\.env/,
+        kind: 'env-dump',
+    },
     { re: /Buffer\.from\s*\([^)]*['"](?:base64|hex)['"]|\batob\s*\(/, kind: 'obfuscation' },
 ];
 
