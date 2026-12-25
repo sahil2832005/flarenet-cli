@@ -6,7 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses [semantic versioning](https://semver.org/spec/v2.0.0.html).
 During beta, the `0.x` line may introduce breaking changes between pre-releases.
 
-## [0.1.0-beta.1] - Unreleased
+## [0.1.0-beta.1] - 2026-12-25
 
 First public beta. Standalone CLI that prepares a Node.js backend for FlareNet.
 

@@ -44,7 +44,16 @@ The target is a single small monolith backend (the Starter shape). Larger setups
 
 ## Setup
 
-An npm beta (`flarenet-cli@beta`) is being published. Until then, install it from source:
+Install the beta from npm:
+
+```bash
+npm install -g flarenet-cli@beta
+```
+
+This makes the `flarenet` command available in every folder. To run it once without
+installing, use `npx flarenet-cli@beta <command>`.
+
+To work on the CLI itself, install from source instead:
 
 ```bash
 git clone https://github.com/sahil2832005/flarenet-cli.git
@@ -53,8 +62,6 @@ npm install
 npm run build
 npm link
 ```
-
-`npm link` makes the `flarenet` command available in every folder.
 
 Install Claude Code on Windows, in PowerShell:
 

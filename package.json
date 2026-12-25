@@ -23,7 +23,7 @@
         "node": ">=22.0.0"
     },
     "bin": {
-        "flarenet": "./dist/bin/index.mjs"
+        "flarenet": "dist/bin/index.mjs"
     },
     "main": "./dist/index.mjs",
     "files": [
