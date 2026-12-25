@@ -1,6 +1,6 @@
 {
     "name": "flarenet-cli",
-    "version": "0.1.0",
+    "version": "0.1.0-beta.1",
     "description": "Prepares a Node.js backend for FlareNet",
     "keywords": [
         "flarenet",
@@ -25,12 +25,17 @@
     "files": [
         "dist"
     ],
+    "publishConfig": {
+        "access": "public",
+        "provenance": true
+    },
     "scripts": {
         "build": "tsup",
         "dev": "tsup --watch",
         "typecheck": "tsc",
         "lint": "eslint bin src *.config.* --max-warnings 0 && prettier --check .",
         "lint:fix": "eslint bin src *.config.* --fix && prettier --write .",
+        "lint:lockfile": "lockfile-lint",
         "prepublishOnly": "npm run build"
     },
     "dependencies": {
@@ -47,9 +52,10 @@
         "@babel/types": "^7.29.18",
         "@eslint/js": "^10.0.1",
         "@types/fs-extra": "^11.0.4",
-        "@types/node": "^20.0.0",
+        "@types/node": "^22.0.0",
         "@types/semver": "^7.8.0",
         "eslint": "^10.17.0",
+        "lockfile-lint": "^5.1.1",
         "prettier": "^3.10.3",
         "tsup": "^8.3.0",
         "typescript": "^5.6.0",
