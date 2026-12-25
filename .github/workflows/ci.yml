@@ -20,7 +20,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest, macos-latest]
 
     steps:
       - name: Checkout
@@ -40,6 +40,9 @@ jobs:
 
       - name: Audit the packages that users install
         run: npm audit --omit=dev
+
+      - name: Lint the lockfile
+        run: npm run lint:lockfile
 
       - name: Lint
         run: npm run lint

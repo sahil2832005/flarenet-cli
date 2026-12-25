@@ -1,0 +1,19 @@
+version: 2
+updates:
+  # Keep npm dependencies current (security fixes + updates).
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      # One PR for routine dev-tooling bumps to reduce noise.
+      dev-dependencies:
+        dependency-type: development
+
+  # Keep the pinned GitHub Actions SHAs current.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
