@@ -36,6 +36,7 @@
     "scripts": {
         "build": "tsup",
         "dev": "tsup --watch",
+        "test": "npm run build && node --test test/verify.test.mjs",
         "typecheck": "tsc",
         "lint": "eslint bin src *.config.* --max-warnings 0 && prettier --check .",
         "lint:fix": "eslint bin src *.config.* --fix && prettier --write .",

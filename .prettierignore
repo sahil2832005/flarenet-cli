@@ -1,2 +1,5 @@
 package-lock.json
 README.md
+
+# Test fixtures are sample projects, some intentionally malformed.
+test/fixtures/
