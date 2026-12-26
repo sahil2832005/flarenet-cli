@@ -6,12 +6,20 @@ import { normalizeCommand } from '../src/commands/fn-command-normalize.js';
 import { scanCommand } from '../src/commands/fn-command-scan.js';
 import { setupCommand } from '../src/commands/fn-command-setup.js';
 import { undoCommand } from '../src/commands/fn-command-undo.js';
+import { verifyCommand } from '../src/commands/fn-command-verify.js';
 import { formatHelp } from '../src/ui/fn-ui-help.js';
 import { exitWithError } from '../src/utils/fn-util-error.js';
 import { NO_COLOR_FLAG, pc } from '../src/utils/fn-util-terminal.js';
 import { CLI_VERSION } from '../src/utils/fn-util-version.js';
 
-const COMMANDS = [scanCommand, normalizeCommand, undoCommand, connectCommand, setupCommand];
+const COMMANDS = [
+    scanCommand,
+    verifyCommand,
+    normalizeCommand,
+    undoCommand,
+    connectCommand,
+    setupCommand,
+];
 
 const program = new Command('flarenet')
     .description('Prepare your Node.js backend for FlareNet')

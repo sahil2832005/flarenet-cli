@@ -107,6 +107,7 @@ To take back the last run, use `flarenet undo`.
 |---|---|
 | `flarenet` | Open the start screen with the menu |
 | `flarenet scan [path]` | Check a project without changing it |
+| `flarenet verify [path]` | Check a project is ready to host: `flarenet.json` exists and every rule passes |
 | `flarenet normalize [path]` | Fix a project with Claude Code and write `flarenet.json` |
 | `flarenet undo [path]` | Put back the files that the last `normalize` run changed |
 | `flarenet connect` | Check that Claude Code is installed and signed in |
@@ -116,7 +117,7 @@ To take back the last run, use `flarenet undo`.
 
 | Option | Command | Effect |
 |---|---|---|
-| `--json` | `scan` | Print the result as JSON |
+| `--json` | `scan`, `verify` | Print the result as JSON |
 | `--watch` | `scan` | Scan again on every file change |
 | `-y`, `--yes` | `normalize` | Edit files and write `flarenet.json` without asking |
 | `-y`, `--yes` | `undo` | Undo without asking, also over files that you changed after the run |
@@ -170,6 +171,31 @@ Rules
 | `blocked` | FlareNet does not support this part yet |
 
 The exit code is 1 when the project has critical issues, syntax errors, or unsupported parts. A scan stops with an error after 2 minutes. Most projects take a few seconds.
+
+### verify
+
+`verify` answers one question: is this project ready to host? It is the gate FlareNet runs on the server, so you can run the same check before you push. Like `scan`, it needs no Claude Code.
+
+It passes only when `flarenet.json` is present and valid, and a fresh scan finds no critical issues, open questions, syntax errors, or unsupported parts. A missing `flarenet.json` fails on its own: run `flarenet normalize` first to write it.
+
+```
+flarenet verify
+flarenet verify --json
+```
+
+With `--json` it prints a result the server reads:
+
+```json
+{
+  "ok": true,
+  "reason": null,
+  "message": "The project is ready to host.",
+  "flarenetJson": { "exists": true, "valid": true },
+  "scan": { "...": "the full scan result, or null when there is no flarenet.json" }
+}
+```
+
+`reason` is `no-config` when `flarenet.json` is missing, `invalid-config` when it does not parse, `not-ready` when the scan finds blockers, and `null` when the project passes. The exit code is 0 when `ok` is true and 1 otherwise.
 
 ### normalize
 

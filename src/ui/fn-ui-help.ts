@@ -9,12 +9,13 @@ type Section = [title: string, lines: string[]];
 const INDENT = '  ';
 const MIN_TERM_WIDTH = 15;
 const GROUPS = [
-    { title: 'MAIN COMMANDS', names: ['scan', 'normalize', 'undo'] },
+    { title: 'MAIN COMMANDS', names: ['scan', 'verify', 'normalize', 'undo'] },
     { title: 'CLAUDE CODE', names: ['connect', 'setup'] },
 ];
 const EXAMPLES: Record<string, string[]> = {
     flarenet: ['flarenet scan', 'flarenet normalize ../my-api', 'flarenet undo'],
     scan: ['flarenet scan', 'flarenet scan ../my-api --watch', 'flarenet scan --json > scan.json'],
+    verify: ['flarenet verify', 'flarenet verify ../my-api --json'],
     normalize: ['flarenet normalize', 'flarenet normalize ../my-api --yes'],
     undo: ['flarenet undo', 'flarenet undo ../my-api'],
 };
