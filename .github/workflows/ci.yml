@@ -52,3 +52,6 @@ jobs:
 
       - name: Build
         run: npm run build
+
+      - name: Test
+        run: node --test test/verify.test.mjs

@@ -1,0 +1,8 @@
+{
+    "version": 1,
+    "runtime": { "node": "22", "packageManager": "npm" },
+    "commands": { "start": "node server.js" },
+    "health": "/health",
+    "needs": {},
+    "env": {}
+}

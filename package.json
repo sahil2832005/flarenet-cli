@@ -1,6 +1,6 @@
 {
     "name": "flarenet-cli",
-    "version": "0.1.0-beta.2",
+    "version": "0.1.0-beta.3",
     "description": "Prepares a Node.js backend for FlareNet",
     "keywords": [
         "flarenet",
@@ -36,6 +36,7 @@
     "scripts": {
         "build": "tsup",
         "dev": "tsup --watch",
+        "test": "npm run build && node --test test/verify.test.mjs",
         "typecheck": "tsc",
         "lint": "eslint bin src *.config.* --max-warnings 0 && prettier --check .",
         "lint:fix": "eslint bin src *.config.* --fix && prettier --write .",
